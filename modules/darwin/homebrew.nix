@@ -83,6 +83,7 @@ in
       "kicad"
       "orcaslicer"
       "sf-symbols"
+      "solidcraft"
       "thaw"
       "vesktop"
       "zed"
