@@ -28,7 +28,6 @@
 
 !*.nix
 !*.nu
-!*.age
 
 !hosts/manara/facter.json
 !hosts/policy.hujson
@@ -56,11 +55,6 @@
 !modules/nushell/nu-hup/Cargo.toml
 !modules/nushell/nu-hup/Cargo.lock
 !modules/nushell/nu-hup/src/main.rs
-!packages/browser-use/pyproject.toml
-!packages/browser-use/uv.lock
-!packages/hermes-image-bridge.patch
-!packages/hermes-edit-target.patch
-!packages/hermes-acp-model-config.patch
 
 # AGENT SKILLS
 !.agents/

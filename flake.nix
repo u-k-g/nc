@@ -45,26 +45,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    hermes-agent = {
-      url = "github:NousResearch/hermes-agent";
-      inputs.nixpkgs.follows = "edge";
-    };
-
-    arura = {
-      url = "github:u-k-g/arura";
-      inputs.nixpkgs.follows = "edge";
-    };
-
-    hermes-desktop-web = {
-      url = "github:u-k-g/hermes-agent-desktop-web/main";
-      flake = false;
-    };
-
-    parallel-search-mcp = {
-      url = "github:parallel-web/search-mcp";
-      flake = false;
-    };
-
     taste-skill = {
       url = "github:leonxlnx/taste-skill";
       flake = false;

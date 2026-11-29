@@ -1,6 +1,5 @@
 {
   config,
-  inputs,
   lib,
   pkgs,
   ...
@@ -33,32 +32,6 @@ in
   nc.nixos.server.enable = true;
   nc.nixos.t3-server.enable = true;
   nc.nixos.browse-kiosk.enable = true;
-
-  nc.nixos.hermes = {
-    enable = true;
-    local-tools.enable = true;
-    browser-cdp.enable = true;
-    hostname = "manara.tail4b71d2.ts.net";
-    settings.plugins.enabled = singleton "parallel-search";
-  };
-
-  home.users.${config.nc.user.name}.files.".hermes/plugins/parallel-search".source =
-    inputs.parallel-search-mcp;
-
-  secrets.hermes-parallel = {
-    file = ./hermes-parallel.env.age;
-    owner = config.nc.user.name;
-    mode = "0400";
-  };
-
-  systemd.services.hermes.serviceConfig.EnvironmentFile = [ config.secrets.hermes-parallel.path ];
-  systemd.services.hermes-gateway.serviceConfig.EnvironmentFile = [
-    config.secrets.hermes-parallel.path
-  ];
-  systemd.services.hermes.restartTriggers = singleton config.secrets.hermes-parallel.file;
-  systemd.services.hermes-gateway.restartTriggers = singleton config.secrets.hermes-parallel.file;
-
-  nc.nixos.arura.enable = true;
 
   programs.blip.enable = true;
 
@@ -146,9 +119,6 @@ in
       "/var/lib/systemd"
       "/var/lib/tailscale"
       "/var/lib/upower"
-      "/var/lib/arura-credentials"
-      "/var/lib/private/arura"
-      "/var/lib/private/arura-convex"
       "/var/log"
       # Root is a 25%-of-RAM tmpfs; multi-GB developer scratch belongs on the SSD.
       "/tmp"
@@ -196,18 +166,6 @@ in
   };
 
   systemd.services.t3code.environment = {
-    inherit (config.home.users.${config.nc.user.name}.environment.sessionVariables) TMPDIR TMP TEMP;
-  };
-
-  systemd.services.hermes.environment = {
-    inherit (config.home.users.${config.nc.user.name}.environment.sessionVariables) TMPDIR TMP TEMP;
-  };
-
-  systemd.services.hermes-gateway.environment = {
-    inherit (config.home.users.${config.nc.user.name}.environment.sessionVariables) TMPDIR TMP TEMP;
-  };
-
-  systemd.user.services.browser-cdp.environment = {
     inherit (config.home.users.${config.nc.user.name}.environment.sessionVariables) TMPDIR TMP TEMP;
   };
 

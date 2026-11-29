@@ -242,7 +242,6 @@ in
       permissions = "644";
       text = toJSON { } {
         "$schema" = "https://opencode.ai/config.json";
-        update = "disable";
         compaction = {
           auto = true;
         };
@@ -262,7 +261,6 @@ in
 
         permissions = [
           (permissionRule "websearch" "*" "allow")
-          (permissionRule "shell" "*" "ask")
           (permissionRule "shell" "git *" "deny")
           (permissionRule "shell" "git blame *" "allow")
           (permissionRule "shell" "git branch" "allow")
@@ -342,9 +340,6 @@ in
       "$schema" = "https://opencode.ai/v2/cli.json";
       theme = {
         name = themeName;
-      };
-      scroll = {
-        speed = 4;
       };
     };
 
