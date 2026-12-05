@@ -268,6 +268,8 @@
 
                 Write: what a thing does, not how it feels. Name the mechanism or the number. Active voice, plain words. If it could appear in any project's docs, cut it.'';
             ".config/opencode/AGENTS.md".source = config.files.".agents/AGENTS.md".target;
+            # Antigravity reads ~/.agents/skills on its own but takes global rules only from ~/.gemini.
+            ".gemini/AGENTS.md".source = config.files.".agents/AGENTS.md".target;
             ".cursor/rules/agents.mdc".text = ''
               ---
               description: Agent instructions. Follow these rules at all times.
