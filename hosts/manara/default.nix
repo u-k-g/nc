@@ -29,6 +29,10 @@ in
   };
 
   nc.nixos.cosmic.enable = true;
+  nc.nixos.pancakeslicer = {
+    enable = true;
+    lanInterfaces = singleton "wlan0";
+  };
   nc.nixos.server.enable = true;
   nc.nixos.t3-server.enable = true;
   nc.nixos.browse-kiosk.enable = true;
@@ -115,7 +119,16 @@ in
       "/var/lib/AccountsService"
       "/var/lib/NetworkManager"
       "/var/lib/bluetooth"
+      # The slicer keeps projects, profiles, printers and job files here. The
+      # root tmpfs would wipe them. On an existing install, mount the volume and
+      # run bcachefs subvolume create <mnt>/var/lib/pancakeslicer first.
+      "/var/lib/pancakeslicer"
       "/var/lib/fwupd"
+      # iwd stores the wifi network and passphrase here, and NetworkManager
+      # regenerates that file from the profile. Without this the tmpfs root wipes
+      # it and NM asks an agent for the secret a headless box lacks. Existing
+      # installs: mount, then bcachefs subvolume create <mnt>/var/lib/iwd.
+      "/var/lib/iwd"
       "/var/lib/systemd"
       "/var/lib/tailscale"
       "/var/lib/upower"
