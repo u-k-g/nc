@@ -24,6 +24,7 @@ let
   # Activation installs the latest release here, on the persisted volume, and
   # the service runs it in place.
   releaseDir = "/var/lib/pancakeslicer/release";
+  restartMarker = "/var/lib/pancakeslicer/restart-pending";
   tailscale = getExe pkgs.tailscale;
 in
 {
@@ -131,11 +132,26 @@ in
         mv "$new_dir" "$release_dir"
         rm -rf "$old_dir"
         printf '%s' "$asset_url" > "$state_file"
-
-        mkdir --parents /run/nixos
-        echo pancakeslicer.service >> /run/nixos/activation-restart-list
+        touch ${restartMarker}
       )
     '';
+
+    # The new release lands outside the unit file, so the switch cannot see
+    # it. The install script leaves a marker, and this path unit restarts the
+    # service when it appears.
+    systemd.paths.pancakeslicer-restart = {
+      wantedBy = singleton "multi-user.target";
+      pathConfig.PathExists = restartMarker;
+    };
+
+    systemd.services.pancakeslicer-restart = {
+      description = "Restart PancakeSlicer onto a newly installed release";
+      serviceConfig.Type = "oneshot";
+      script = ''
+        rm -f ${restartMarker}
+        systemctl try-restart pancakeslicer.service
+      '';
+    };
 
     users.groups.pancakeslicer = { };
     users.users.pancakeslicer = {

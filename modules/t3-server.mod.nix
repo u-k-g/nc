@@ -51,7 +51,7 @@
             set -euo pipefail
 
             export PNPM_HOME=${escapeShellArg pnpmHome}
-            export PATH="$PNPM_HOME/bin:${pkgs.nodejs}/bin:${pkgs.coreutils}/bin:${pkgs.gnused}/bin:${pkgs.gnutar}/bin:$PATH"
+            export PATH="$PNPM_HOME/bin:${pkgs.nodejs}/bin:${pkgs.coreutils}/bin:${pkgs.gnused}/bin:${pkgs.gnutar}/bin:${pkgs.gzip}/bin:$PATH"
             export SHELL=${getExe pkgs.bashInteractive}
 
             # --config.allowBuilds.<pkg>=true overrides any "ignored" entry a
@@ -71,8 +71,9 @@
 
             # Restart the unit only when the version actually moved, so a
             # rebuild that changes nothing else leaves running sessions alone.
-            # The shim needs node, coreutils and tar on PATH (the runtime
-            # tarball is extracted on first run), hence the export above.
+            # The shim needs node, coreutils, tar and gzip on PATH (the
+            # runtime tarball is extracted on first run), hence the export
+            # above.
             version="$("$PNPM_HOME/bin/t3" --version 2>/dev/null \
               | ${getExe' pkgs.gnugrep "grep"} --only-matching --extended-regexp '[0-9]+\.[0-9]+\.[0-9]+' || true)"
             ${pkgs.coreutils}/bin/mkdir --parents ${escapeShellArg stateDir}
@@ -115,15 +116,20 @@
           '';
 
         # The unit file never changes when pnpm installs a new t3, so the
-        # restart has to be requested explicitly, and only after the user
-        # activation decided the version moved.
-        system.activationScripts.t3-restart = mkIf config.nc.nixos.t3-server.enable {
-          deps = singleton "nc-user";
-          text = ''
-            if [ -e ${escapeShellArg "${stateDir}/t3-restart-pending"} ]; then
-              echo t3code.service >> /run/nixos/activation-restart-list
-              ${pkgs.coreutils}/bin/rm -f ${escapeShellArg "${stateDir}/t3-restart-pending"}
-            fi
+        # switch cannot see a new version. The user activation leaves a
+        # marker only when the version moved, and this path unit restarts the
+        # service when it appears.
+        systemd.paths.t3code-restart = mkIf config.nc.nixos.t3-server.enable {
+          wantedBy = singleton "multi-user.target";
+          pathConfig.PathExists = "${stateDir}/t3-restart-pending";
+        };
+
+        systemd.services.t3code-restart = mkIf config.nc.nixos.t3-server.enable {
+          description = "Restart T3 Code onto a newly installed version";
+          serviceConfig.Type = "oneshot";
+          script = ''
+            rm -f ${escapeShellArg "${stateDir}/t3-restart-pending"}
+            systemctl try-restart t3code.service
           '';
         };
 

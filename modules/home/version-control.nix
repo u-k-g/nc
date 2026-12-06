@@ -216,7 +216,6 @@ in
 
         [git]
         push = "origin"
-        sign-on-push = true
 
         [fsmonitor]
         backend = "none"
@@ -234,6 +233,7 @@ in
         [revsets]
         bookmark-advance-from = 'heads(::to & bookmarks() & ~immutable())'
         bookmark-advance-to = 'heads(::@ & mutable() & ~description(exact:"") & (~empty() | merges()))'
+        git-sign-on-push = '~signed() & mine()'
         log = 'present(@) | present(trunk()) | ancestors(remote_bookmarks().. | @.., 8)'
       '';
 
