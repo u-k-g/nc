@@ -114,10 +114,6 @@
             - Empty line between unrelated options.
 
             Do not invent extra deploy wrappers. The deployable is a store path.
-
-            ## Pi appliances
-
-            Read the project's `AGENTS.md` for its appliance policy. Do not copy workstation tooling (`nh`, `dix`, `nom`, desktop modules) onto the drone. Full-system Darwin uses the project's `darwin.linux-builder` VM only for that `nix build`. x86 Linux uses binfmt/`extra-platforms`. The Pi is never a builder.
           '';
 
           ".agents/skills/whitelist-git-ignore/SKILL.md".text = ''
