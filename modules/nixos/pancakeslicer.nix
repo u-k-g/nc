@@ -89,7 +89,10 @@ in
         # Upstream's compose value. A slicing spike should not swap the machine.
         MemoryMax = "8G";
         NoNewPrivileges = true;
-        ProtectHome = true;
+        # The engine probes its CI build path (/home/runner/work/PancakeSlicer/...) with
+        # boost::filesystem::status. ProtectHome=true makes /home mode 0000 (EACCES, throws);
+        # tmpfs keeps real homes hidden while returning ENOENT.
+        ProtectHome = "tmpfs";
         ProtectSystem = "strict";
         PrivateTmp = true;
         Restart = "on-failure";
