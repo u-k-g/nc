@@ -41,18 +41,13 @@
 !dotfiles/config/helix/languages.toml
 !dotfiles/config/helix/themes/theme.toml
 !dotfiles/config/karabiner/karabiner.json
-!dotfiles/config/nehir/apprules.d/com-chabomakers-Antinote.toml
-!dotfiles/config/nehir/hotkeys.toml
-!dotfiles/config/nehir/settings.toml
-!dotfiles/config/nehir/workspaces.toml
 !dotfiles/config/sketchybar/plugins/icon_map.data
 !dotfiles/config/sketchybar/sketchybarrc
 !dotfiles/config/zed/keymap.json
 !dotfiles/config/zed/settings.json
 !dotfiles/home/.gitconfig
 !dotfiles/home/.gitignore_global
-!packages/fast-workspace-switch/fast-workspace-switch.swift
-!modules/nushell/nu-hup/Cargo.toml
+!packages/fast-workspace-switch/fast-workspace-switch.swift!modules/nushell/nu-hup/Cargo.toml
 !modules/nushell/nu-hup/Cargo.lock
 !modules/nushell/nu-hup/src/main.rs
 

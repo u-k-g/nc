@@ -10,7 +10,6 @@ local function launch(app)
 end
 
 hs.hotkey.bind({ "alt" }, "w", launch("Helium"))
-hs.hotkey.bind({ "alt" }, "o", launch("Obsidian"))
 hs.hotkey.bind({ "alt" }, "g", launch("Ghostty"))
 hs.hotkey.bind({ "alt" }, "y", launch("Finder"))
 hs.hotkey.bind({ "alt" }, "c", launch("FreeCAD"))

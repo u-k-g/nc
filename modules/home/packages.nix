@@ -12,9 +12,6 @@ let
   edgePkgs = inputs.edge.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   workstation = pkgs.stdenv.hostPlatform.isDarwin || config.nc.nixos.workstation.enable;
 
-  kicadCli = pkgs.writeShellScriptBin "kicad-cli" ''
-    exec /Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli "$@"
-  '';
   dix =
     if pkgs.stdenv.hostPlatform.isDarwin then
       pkgs.dix.overrideAttrs (_: {
@@ -122,18 +119,24 @@ let
   linuxPackages = with pkgs; [
     docker
     docker-buildx
-    kicad
     unar
   ];
 
   darwinPackages = [
-    kicadCli
     pkgs.clang
     # VNC viewer for the manara kiosk, with clipboard sync.
     pkgs.tigervnc
   ];
 in
 {
+  # Take these from edge everywhere, so the getExe references in
+  # version-control.nix and nushell.nix run the same build as the profile.
+  nixpkgs.overlays = lib.lists.singleton (
+    _: prev: {
+      inherit (inputs.edge.legacyPackages.${prev.stdenv.hostPlatform.system}) gh jjui jujutsu;
+    }
+  );
+
   home.users.${user.name} = {
     xdg.config.files."pnpm/config.yaml" = {
       generator = (pkgs.formats.yaml { }).generate "pnpm-config.yaml";

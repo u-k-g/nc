@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  self,
   ...
 }:
 
@@ -12,6 +11,7 @@ let
   inherit (lib.meta) getExe;
   inherit (lib.modules) mkIf;
   inherit (lib.options) mkEnableOption mkOption;
+  inherit (lib.strings) makeBinPath;
   inherit (lib.types)
     listOf
     nullOr
@@ -21,7 +21,9 @@ let
 
   cfg = config.nc.nixos.pancakeslicer;
 
-  package = self.packages.${pkgs.stdenv.hostPlatform.system}.pancakeslicer;
+  # Activation installs the latest release here, on the persisted volume, and
+  # the service runs it in place.
+  releaseDir = "/var/lib/pancakeslicer/release";
   tailscale = getExe pkgs.tailscale;
 in
 {
@@ -48,6 +50,93 @@ in
   };
 
   config = mkIf cfg.enable {
+    # Install the latest GitHub release on every activation. A failed check or
+    # download keeps the installed version. A new version restarts the service.
+    # The server hashes the engine and compares it with surface-manifest.json,
+    # so the tree is extracted unmodified.
+    system.activationScripts.pancakeslicer-latest = /* bash */ ''
+      (
+        set -euo pipefail
+
+        export PATH=${
+          makeBinPath [
+            pkgs.coreutils
+            pkgs.curl
+            pkgs.gnutar
+            pkgs.gzip
+            pkgs.jq
+          ]
+        }
+        export CURL_CA_BUNDLE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+
+        release_dir=${releaseDir}
+        new_dir="$release_dir.new"
+        old_dir="$release_dir.old"
+        state_file="$release_dir.source"
+
+        release_is_valid() {
+          [ -x "$1/engine/orca-webapp-server" ] && [ -d "$1/web" ]
+        }
+
+        mkdir --parents "$(dirname "$release_dir")"
+        if [ ! -e "$release_dir" ] && [ -e "$old_dir" ]; then
+          mv "$old_dir" "$release_dir"
+        fi
+        rm -rf "$new_dir"
+        if [ -e "$release_dir" ]; then
+          rm -rf "$old_dir"
+        fi
+
+        if ! release="$(curl --fail --location --silent --show-error --retry 3 \
+          https://api.github.com/repos/ZimengXiong/PancakeSlicer/releases/latest)"; then
+          printf 'warning: failed to check the latest PancakeSlicer release; keeping the installed version\n' >&2
+          exit 0
+        fi
+
+        tag="$(printf '%s' "$release" | jq --raw-output '
+          select(.draft == false and .prerelease == false)
+          | .tag_name
+          | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$"))
+        ')"
+        asset_url="$(printf '%s' "$release" | jq --raw-output --arg name "PancakeSlicer-''${tag#v}-linux-x64.tar.gz" '
+          [.assets[] | select(.name == $name) | .browser_download_url] | first // empty
+        ')"
+        if [ -z "$tag" ] || [ -z "$asset_url" ]; then
+          printf 'warning: no linux-x64 tarball in the latest PancakeSlicer release; keeping the installed version\n' >&2
+          exit 0
+        fi
+
+        if release_is_valid "$release_dir" \
+          && [ -f "$state_file" ] \
+          && [ "$(< "$state_file")" = "$asset_url" ]; then
+          printf 'PancakeSlicer %s is already installed\n' "$tag"
+          exit 0
+        fi
+
+        printf 'Installing PancakeSlicer %s from %s\n' "$tag" "$asset_url"
+        mkdir "$new_dir"
+        if ! curl --fail --location --silent --show-error --retry 3 "$asset_url" \
+          | tar -xz -C "$new_dir" --strip-components=2 --wildcards \
+            '*/resources/engine' \
+            '*/resources/web' \
+          || ! release_is_valid "$new_dir"; then
+          rm -rf "$new_dir"
+          printf 'warning: failed to install PancakeSlicer %s; keeping the installed version\n' "$tag" >&2
+          exit 0
+        fi
+
+        if [ -e "$release_dir" ]; then
+          mv "$release_dir" "$old_dir"
+        fi
+        mv "$new_dir" "$release_dir"
+        rm -rf "$old_dir"
+        printf '%s' "$asset_url" > "$state_file"
+
+        mkdir --parents /run/nixos
+        echo pancakeslicer.service >> /run/nixos/activation-restart-list
+      )
+    '';
+
     users.groups.pancakeslicer = { };
     users.users.pancakeslicer = {
       isSystemUser = true;
@@ -78,10 +167,26 @@ in
         ORCA_WEB_PRINTER_NETWORK = "lan";
         HOME = "/var/lib/pancakeslicer";
         LANG = "C.UTF-8";
+
+        ORCA_WEB_STATIC = "${releaseDir}/web";
+        ORCA_WEB_TOOL = "${releaseDir}/engine/nonplanar_slice_tool";
+        ORCA_WEB_RESOURCES = "${releaseDir}/engine/resources";
+        ORCA_WEB_SURFACE_MANIFEST = "${releaseDir}/engine/surface-manifest.json";
+        ORCA_WEB_ARTIFACT_QUALIFICATION = "${releaseDir}/engine/artifact-qualification.ready";
+        ORCA_WEB_SUPPORT_FINS_NODE = getExe pkgs.nodejs;
+        ORCA_WEB_SUPPORT_FINS_CLI = "${releaseDir}/engine/support-fins/support-fins.mjs";
+        ORCA_WEB_SOURCE_URL = "https://github.com/ZimengXiong/PancakeSlicer";
       };
 
+      path = [
+        pkgs.coreutils
+        pkgs.ffmpeg
+        pkgs.nodejs
+        pkgs.util-linux
+      ];
+
       serviceConfig = {
-        ExecStart = "${package}/bin/pancakeslicer";
+        ExecStart = "${releaseDir}/engine/orca-webapp-server";
         StateDirectory = "pancakeslicer";
         # A dynamic user cannot own a state directory that is a mount point, because systemd migrates it into /var/lib/private.
         User = "pancakeslicer";

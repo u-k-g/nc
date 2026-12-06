@@ -34,14 +34,6 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     edge.url = "github:NixOS/nixpkgs/master";
 
-    # Autolith accepts the shared nixpkgs when its SBCL meets the minimum
-    # version. Keep its Quicklisp and native dependencies on the same package
-    # set as the rest of the system.
-    autolith = {
-      url = "github:lambda-symbolics/autolith";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     blip = {
       url = "github:blip-net/nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -94,7 +86,7 @@
 
       # nix-homebrew 7.0.11 predates the bottle manifest API used by current
       # homebrew-core formulae.
-      inputs.brew-src.url = "github:Homebrew/brew/7.0.16";
+      inputs.brew-src.url = "github:Homebrew/brew/7.0.19";
     };
 
     homebrew-ardia = {
@@ -119,11 +111,6 @@
 
     homebrew-felixkratz = {
       url = "github:FelixKratz/homebrew-formulae";
-      flake = false;
-    };
-
-    homebrew-guria = {
-      url = "github:Guria/homebrew-tap";
       flake = false;
     };
 

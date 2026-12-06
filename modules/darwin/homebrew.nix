@@ -1,14 +1,9 @@
 {
   config,
   inputs,
-  lib,
   ...
 }:
 
-let
-  inherit (lib.attrsets) optionalAttrs;
-  inherit (lib.lists) optional;
-in
 {
   nix-homebrew = {
     enable = true;
@@ -16,8 +11,6 @@ in
     enableRosetta = true;
     user = config.nc.user.name;
 
-    # nehir brings its own tap; tap it only when nehir is enabled, or an unused
-    # cask-less tap makes `brew cleanup` abort activation on an untrusted cask.
     taps = {
       "abue-ammar/homebrew-tinycast" = inputs.homebrew-tinycast;
       "apple/homebrew-apple" = inputs.homebrew-apple;
@@ -26,14 +19,11 @@ in
       "homebrew/homebrew-cask" = inputs.homebrew-cask;
       "homebrew/homebrew-core" = inputs.homebrew-core;
       "osx-cross/homebrew-arm" = inputs.homebrew-osx-cross-arm;
-    }
-    // optionalAttrs config.nc.darwin.nehir.enable {
-      "guria/homebrew-tap" = inputs.homebrew-guria;
     };
 
     mutableTaps = false;
 
-    trust.casks = [ "ardia-browser/tap/ardia" ] ++ optional config.nc.darwin.nehir.enable "guria/tap/nehir";
+    trust.casks = [ "ardia-browser/tap/ardia" ];
   };
 
   homebrew = {
@@ -53,8 +43,7 @@ in
       "homebrew/cask"
       "homebrew/core"
       "osx-cross/arm"
-    ]
-    ++ optional config.nc.darwin.nehir.enable "guria/tap";
+    ];
 
     brews = [
       "colima"
@@ -64,7 +53,6 @@ in
       "mas"
       "ruby"
       "unar"
-      "felixkratz/formulae/borders"
       {
         name = "felixkratz/formulae/sketchybar";
         start_service = true;
@@ -80,7 +68,6 @@ in
       "font-sketchybar-app-font"
       "hammerspoon"
       "karabiner-elements"
-      "kicad"
       "orcaslicer"
       "sf-symbols"
       "solidcraft"

@@ -13,8 +13,7 @@ let
   heliumBrowser = inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.helium-widevine;
   edgePkgs = inputs.edge.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   workstationPackages =
-    singleton pkgs.obsidian
-    ++ (if pkgs.stdenv.hostPlatform.isDarwin then singleton pkgs.ghostty-bin else [ ])
+    (if pkgs.stdenv.hostPlatform.isDarwin then singleton pkgs.ghostty-bin else [ ])
     ++ optionals pkgs.stdenv.hostPlatform.isLinux [
       pkgs.ghostty
       edgePkgs.orca-slicer

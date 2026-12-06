@@ -1,5 +1,120 @@
 { ... }:
 {
+  # Linux counterpart of the darwin module below: install the latest release
+  # tarball on every activation for the launcher in packages/suzuri.mod.nix.
+  flake.nixosModules.suzuri =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+
+    let
+      inherit (lib.modules) mkIf;
+      inherit (lib.strings) escapeShellArg makeBinPath;
+      user = config.nc.user;
+      share = "${user.homeDirectory}/.local/share";
+    in
+    {
+      home.users.${user.name}.activationScripts.suzuri-latest =
+        mkIf config.nc.nixos.niri.enable
+        <| ''
+          (
+            set -euo pipefail
+
+            export PATH=${
+              makeBinPath [
+                pkgs.coreutils
+                pkgs.curl
+                pkgs.gnutar
+                pkgs.gzip
+                pkgs.jq
+              ]
+            }
+            export CURL_CA_BUNDLE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+
+            share=${escapeShellArg share}
+            data_dir="$share/suzuri"
+            app="$data_dir/suzuri.app"
+            new_dir="$data_dir/.new"
+            old_app="$data_dir/.suzuri.app.old"
+            state_file=${escapeShellArg "${user.homeDirectory}/.local/state/suzuri/source"}
+
+            # The tarball ships the desktop entry and icons; link them from the
+            # installed app so they follow each update.
+            mkdir --parents "$share/applications"
+            ln --symbolic --force --no-dereference \
+              "$app/share/applications/app.suzuri.Suzuri.desktop" \
+              "$share/applications/app.suzuri.Suzuri.desktop"
+            for size in 512x512 1024x1024; do
+              mkdir --parents "$share/icons/hicolor/$size/apps"
+              ln --symbolic --force --no-dereference \
+                "$app/share/icons/hicolor/$size/apps/suzuri.png" \
+                "$share/icons/hicolor/$size/apps/suzuri.png"
+            done
+
+            app_is_valid() {
+              [ -x "$1/bin/suzuri" ]
+            }
+
+            mkdir --parents "$data_dir"
+            if [ ! -e "$app" ] && [ -e "$old_app" ]; then
+              mv "$old_app" "$app"
+            fi
+            rm -rf "$new_dir"
+            if [ -e "$app" ]; then
+              rm -rf "$old_app"
+            fi
+
+            if ! release="$(curl --fail --location --silent --show-error --retry 3 \
+              https://api.github.com/repos/harrywang/suzuri/releases/latest)"; then
+              printf 'warning: failed to check the latest Suzuri release; keeping the installed version\n' >&2
+              exit 0
+            fi
+
+            tag="$(printf '%s' "$release" | jq --raw-output '
+              select(.draft == false and .prerelease == false)
+              | .tag_name
+              | select(test("^suzuri-v[0-9]+[.][0-9]+[.][0-9]+$"))
+            ')"
+            asset_url="$(printf '%s' "$release" | jq --raw-output '
+              [.assets[] | select(.name == "suzuri-linux-x86_64.tar.gz") | .browser_download_url] | first // empty
+            ')"
+            if [ -z "$tag" ] || [ -z "$asset_url" ]; then
+              printf 'warning: no linux x86_64 tarball in the latest Suzuri release; keeping the installed version\n' >&2
+              exit 0
+            fi
+
+            if app_is_valid "$app" \
+              && [ -f "$state_file" ] \
+              && [ "$(< "$state_file")" = "$asset_url" ]; then
+              printf 'Suzuri %s is already installed\n' "''${tag#suzuri-v}"
+              exit 0
+            fi
+
+            printf 'Installing Suzuri %s from %s\n' "''${tag#suzuri-v}" "$asset_url"
+            mkdir "$new_dir"
+            if ! curl --fail --location --silent --show-error --retry 3 "$asset_url" \
+              | tar -xz -C "$new_dir" \
+              || ! app_is_valid "$new_dir/suzuri.app"; then
+              rm -rf "$new_dir"
+              printf 'warning: failed to install Suzuri %s; keeping the installed version\n' "''${tag#suzuri-v}" >&2
+              exit 0
+            fi
+
+            if [ -e "$app" ]; then
+              mv "$app" "$old_app"
+            fi
+            mv "$new_dir/suzuri.app" "$app"
+            rm -rf "$new_dir" "$old_app"
+
+            mkdir --parents "$(dirname "$state_file")"
+            printf '%s' "$asset_url" > "$state_file"
+          )
+        '';
+    };
+
   flake.darwinModules.suzuri =
     {
       config,
