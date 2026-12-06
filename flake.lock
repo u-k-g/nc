@@ -401,22 +401,6 @@
         "type": "github"
       }
     },
-    "paperwm": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1790171096,
-        "narHash": "sha256-Y16AwljzIm+sPbvnI2Npv7RCYvggfuAmw1+3TIqMesw=",
-        "ref": "refs/heads/main",
-        "rev": "fef2c38a3d518942567c3254a2f6026e90f01c5d",
-        "revCount": 282,
-        "type": "git",
-        "url": "https://github.com/mogenson/PaperWM.spoon.git"
-      },
-      "original": {
-        "type": "git",
-        "url": "https://github.com/mogenson/PaperWM.spoon.git"
-      }
-    },
     "pstack": {
       "flake": false,
       "locked": {
@@ -454,7 +438,6 @@
         "nixpkgs": "nixpkgs",
         "nixpkgs-install-media": "nixpkgs-install-media",
         "paneru": "paneru",
-        "paperwm": "paperwm",
         "pstack": "pstack",
         "taste-skill": "taste-skill",
         "themes": "themes",

@@ -40,7 +40,6 @@
     menu = ./darwin/menu.nix;
     mullvad-dns = ./darwin/mullvad-dns.nix;
     paneru = ./darwin/paneru.nix;
-    paperwm = ./darwin/paperwm.nix;
     screencapture = ./darwin/screencapture.nix;
     sudo = ./darwin/sudo.nix;
     trackpad = ./darwin/trackpad.nix;

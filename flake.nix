@@ -126,11 +126,6 @@
 
     themes.url = "github:RGBCube/ThemeNix";
 
-    paperwm = {
-      url = "git+https://github.com/mogenson/PaperWM.spoon.git";
-      flake = false;
-    };
-
     paneru = {
       url = "github:u-k-g/paneru/exp";
       inputs.flake-parts.follows = "flake-parts";
