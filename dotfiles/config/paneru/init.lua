@@ -51,26 +51,6 @@ paneru.setup {
   },
 
   bindings = {
-    ["desktop focus 1"] = "alt - 1",
-    ["desktop focus 2"] = "alt - 2",
-    ["desktop focus 3"] = "alt - 3",
-    ["desktop focus 4"] = "alt - 4",
-    ["desktop focus 5"] = "alt - 5",
-    ["desktop focus 6"] = "alt - 6",
-    ["desktop focus 7"] = "alt - 7",
-    ["desktop focus 8"] = "alt - 8",
-    ["desktop focus 9"] = "alt - 9",
-
-    ["desktop move 1"] = "alt + shift - 1",
-    ["desktop move 2"] = "alt + shift - 2",
-    ["desktop move 3"] = "alt + shift - 3",
-    ["desktop move 4"] = "alt + shift - 4",
-    ["desktop move 5"] = "alt + shift - 5",
-    ["desktop move 6"] = "alt + shift - 6",
-    ["desktop move 7"] = "alt + shift - 7",
-    ["desktop move 8"] = "alt + shift - 8",
-    ["desktop move 9"] = "alt + shift - 9",
-
     ["window focus west"] = "alt - h",
     ["window focus south"] = "alt + cmd - j",
     ["window focus north"] = "alt + cmd - k",
@@ -95,6 +75,134 @@ paneru.setup {
     ["window grow"] = "alt + shift - equal",
   },
 }
+
+local pending_desktop = nil
+
+local function desktop_count_for_display(display_id)
+  local ok, desktops = pcall(paneru.query_desktops)
+  if not ok or type(desktops) ~= "table" then
+    return nil
+  end
+
+  local count = 0
+  for _, desktop in ipairs(desktops) do
+    if desktop.display_id == display_id
+      and desktop.kind == "desktop"
+      and desktop.number
+      and desktop.number > count
+    then
+      count = desktop.number
+    end
+  end
+
+  return count
+end
+
+local function step_pending_desktop()
+  if not pending_desktop then
+    return
+  end
+
+  if os.time() > pending_desktop.expires_at then
+    pending_desktop = nil
+    return
+  end
+
+  local goal = pending_desktop
+  local count = desktop_count_for_display(goal.display_id)
+  if not count then
+    pending_desktop = nil
+    return
+  end
+
+  if count <= goal.last_count then
+    return
+  end
+  goal.last_count = count
+
+  if count >= goal.target then
+    pending_desktop = nil
+    if goal.mode == "move" then
+      paneru.desktop.move_window {
+        number = goal.target,
+        display = goal.display_id,
+        follow = true,
+      }
+    else
+      paneru.desktop.focus {
+        number = goal.target,
+        display = goal.display_id,
+      }
+    end
+    return
+  end
+
+  if goal.mode == "focus" and count + 1 == goal.target then
+    pending_desktop = nil
+    paneru.desktop.create { focus = true }
+    return
+  end
+
+  goal.expires_at = os.time() + 5
+  paneru.desktop.create { focus = false }
+end
+
+local function ensure_and_run_desktop(target, mode)
+  local ok, active = pcall(paneru.query_active)
+  local display_id = ok and active and active.display_id or nil
+  if not display_id then
+    if mode == "move" then
+      paneru.desktop.move_window(target)
+    else
+      paneru.desktop.focus(target)
+    end
+    return
+  end
+
+  local count = desktop_count_for_display(display_id)
+  if not count or count >= target then
+    pending_desktop = nil
+    if mode == "move" then
+      paneru.desktop.move_window {
+        number = target,
+        display = display_id,
+        follow = true,
+      }
+    else
+      paneru.desktop.focus {
+        number = target,
+        display = display_id,
+      }
+    end
+    return
+  end
+
+  if mode == "focus" and count + 1 == target then
+    pending_desktop = nil
+    paneru.desktop.create { focus = true }
+    return
+  end
+
+  pending_desktop = {
+    display_id = display_id,
+    target = target,
+    mode = mode,
+    last_count = count,
+    expires_at = os.time() + 5,
+  }
+  paneru.desktop.create { focus = false }
+end
+
+for number = 1, 9 do
+  paneru.bind("alt - " .. number, function()
+    ensure_and_run_desktop(number, "focus")
+  end)
+  paneru.bind("alt + shift - " .. number, function()
+    ensure_and_run_desktop(number, "move")
+  end)
+end
+
+paneru.on("space_created", step_pending_desktop)
 
 local function trim(value)
   return value:match("^%s*(.-)%s*$")
