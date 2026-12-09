@@ -387,11 +387,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795527042,
-        "narHash": "sha256-H+itdYSOVQRi8dcxxvmxk7loGHmnYxxvUpl1dsV5tc4=",
+        "lastModified": 1796842280,
+        "narHash": "sha256-b4Ek7M+hjX/I326owU1z/0UoC7PYDojey8Ggk9uBFcg=",
         "owner": "u-k-g",
         "repo": "paneru",
-        "rev": "d00d6d515ed3b0306089ac26236b9f3f06a3bd7e",
+        "rev": "f2528b2ef0905a1bcc0e4d15a98a3ef7b36f18df",
         "type": "github"
       },
       "original": {

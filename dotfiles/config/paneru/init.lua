@@ -4,40 +4,36 @@ local focused_color = "0xff@base05@"
 local unfocused_color = "0x80@base05@"
 
 paneru.setup {
-  jump_picker = {
-    enabled = true,
-  },
-
   options = {
     focus_follows_mouse = false,
-    mouse_follows_focus = true,
     animation_speed = 37.0,
-    auto_center = true,
     sliver_width = 1,
-    window_hidden_ratio = 0.0,
   },
 
   decorations = {
-    workspace_menu_status = false,
+    menu = {
+      enabled = false,
+    },
   },
 
   padding = {
     top = 4,
     bottom = 4,
-    left = 8,
-    right = 8,
+    left = 4,
+    right = 4,
   },
 
   swipe = {
-    sensitivity = 0.88,
+    sensitivity = 0.8,
     snap_to_window = true,
     gesture = {
       fingers_count = 3,
       direction = "Reversed",
-      vertical = true,
+      vertical = false,
     },
     scroll = {
-      modifier = "ctrl + shift + cmd",
+      -- Omitting scroll.modifier falls back to "alt" and Paneru rejects empty/"none".
+      modifier = "ctrl + shift + alt + cmd + fn",
     },
   },
 
@@ -55,25 +51,25 @@ paneru.setup {
   },
 
   bindings = {
-    ["window virtualnum 1"] = "alt - 1",
-    ["window virtualnum 2"] = "alt - 2",
-    ["window virtualnum 3"] = "alt - 3",
-    ["window virtualnum 4"] = "alt - 4",
-    ["window virtualnum 5"] = "alt - 5",
-    ["window virtualnum 6"] = "alt - 6",
-    ["window virtualnum 7"] = "alt - 7",
-    ["window virtualnum 8"] = "alt - 8",
-    ["window virtualnum 9"] = "alt - 9",
+    ["desktop focus 1"] = "alt - 1",
+    ["desktop focus 2"] = "alt - 2",
+    ["desktop focus 3"] = "alt - 3",
+    ["desktop focus 4"] = "alt - 4",
+    ["desktop focus 5"] = "alt - 5",
+    ["desktop focus 6"] = "alt - 6",
+    ["desktop focus 7"] = "alt - 7",
+    ["desktop focus 8"] = "alt - 8",
+    ["desktop focus 9"] = "alt - 9",
 
-    ["window virtualmovenum 1"] = "alt + shift - 1",
-    ["window virtualmovenum 2"] = "alt + shift - 2",
-    ["window virtualmovenum 3"] = "alt + shift - 3",
-    ["window virtualmovenum 4"] = "alt + shift - 4",
-    ["window virtualmovenum 5"] = "alt + shift - 5",
-    ["window virtualmovenum 6"] = "alt + shift - 6",
-    ["window virtualmovenum 7"] = "alt + shift - 7",
-    ["window virtualmovenum 8"] = "alt + shift - 8",
-    ["window virtualmovenum 9"] = "alt + shift - 9",
+    ["desktop move 1"] = "alt + shift - 1",
+    ["desktop move 2"] = "alt + shift - 2",
+    ["desktop move 3"] = "alt + shift - 3",
+    ["desktop move 4"] = "alt + shift - 4",
+    ["desktop move 5"] = "alt + shift - 5",
+    ["desktop move 6"] = "alt + shift - 6",
+    ["desktop move 7"] = "alt + shift - 7",
+    ["desktop move 8"] = "alt + shift - 8",
+    ["desktop move 9"] = "alt + shift - 9",
 
     ["window focus west"] = "alt - h",
     ["window focus south"] = "alt + cmd - j",
@@ -83,10 +79,12 @@ paneru.setup {
     ["window swap west"] = "alt + shift - h",
     ["window swap east"] = "alt + shift - l",
 
-    ["window virtual south"] = "alt - j",
-    ["window virtual north"] = "alt - k",
-    ["window virtualmove south"] = "alt + shift - j",
-    ["window virtualmove north"] = "alt + shift - k",
+    ["desktop focus east"] = "alt - j",
+    ["desktop focus west"] = "alt - k",
+    ["desktop move east"] = "alt + shift - j",
+    ["desktop move west"] = "alt + shift - k",
+
+    ["overview"] = "ctrl - uparrow",
 
     ["window stack"] = "alt + shift - t",
     ["window unstack"] = "alt + shift - g",
