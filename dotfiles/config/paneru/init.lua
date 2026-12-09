@@ -64,9 +64,8 @@ paneru.setup {
     ["desktop move east"] = "alt + shift - j",
     ["desktop move west"] = "alt + shift - k",
 
-    ["overview"] = "ctrl - uparrow",
+    ["overview"] = "alt - o",
 
-    ["window stack"] = "alt + shift - t",
     ["window unstack"] = "alt + shift - g",
     ["window manage"] = "alt + ctrl - f",
     ["window fullwidth"] = "alt - f",
@@ -201,6 +200,15 @@ for number = 1, 9 do
     ensure_and_run_desktop(number, "move")
   end)
 end
+
+paneru.bind("alt + shift - t", function(ws)
+  local focused = ws:focused()
+  local west = focused and ws:west(focused) or nil
+  if not focused or not west then
+    return
+  end
+  return ws:tab(focused, west):focus(focused)
+end)
 
 paneru.on("space_created", step_pending_desktop)
 
