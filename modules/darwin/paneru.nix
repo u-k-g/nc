@@ -19,6 +19,7 @@ in
     package = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.paneru;
     luaConfig.enable = true;
     config = pkgs.replaceVars ../../dotfiles/config/paneru/init.lua {
+      base03 = config.nc.theme.base03;
       base05 = config.nc.theme.base05;
       icon_map =
         pkgs.writeText "paneru-icon-map.data"

@@ -14,6 +14,12 @@ paneru.setup {
     menu = {
       enabled = false,
     },
+    tab_indicator = {
+      width = 4.0,
+      gap = 2.0,
+      active_color = "#@base05@",
+      inactive_color = "#@base03@",
+    },
   },
 
   padding = {
@@ -52,17 +58,12 @@ paneru.setup {
 
   bindings = {
     ["window focus west"] = "alt - h",
-    ["window focus south"] = "alt + cmd - j",
-    ["window focus north"] = "alt + cmd - k",
+    ["window focus south"] = "alt - j",
+    ["window focus north"] = "alt - k",
     ["window focus east"] = "alt - l",
 
     ["window swap west"] = "alt + shift - h",
     ["window swap east"] = "alt + shift - l",
-
-    ["desktop focus east"] = "alt - j",
-    ["desktop focus west"] = "alt - k",
-    ["desktop move east"] = "alt + shift - j",
-    ["desktop move west"] = "alt + shift - k",
 
     ["overview"] = "alt - o",
 
