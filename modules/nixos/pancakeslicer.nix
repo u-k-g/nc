@@ -178,6 +178,7 @@ in
             "127.0.0.1:${toString cfg.port}"
           else
             "0.0.0.0:${toString cfg.port}";
+        ORCA_WEB_TRUSTED_PROXIES = mkIf (cfg.tailnetPort != null) "127.0.0.1/32,::1/128";
         ORCA_WEB_DATA_DIR = "/var/lib/pancakeslicer/library";
         ORCA_WEB_JOB_ROOT = "/var/lib/pancakeslicer/jobs";
         ORCA_WEB_PRINTER_NETWORK = "lan";
