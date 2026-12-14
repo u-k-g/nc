@@ -41,6 +41,7 @@
     quad9-dns = ./darwin/quad9-dns.nix;
     paneru = ./darwin/paneru.nix;
     screencapture = ./darwin/screencapture.nix;
+    ssh-agent = ./darwin/ssh-agent.nix;
     sudo = ./darwin/sudo.nix;
     trackpad = ./darwin/trackpad.nix;
   };
