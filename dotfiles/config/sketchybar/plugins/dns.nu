@@ -7,8 +7,8 @@ export def dns-label [dns_command: string] {
   }
 
   let profile = ($status.stdout | str trim)
-  if ($profile | str starts-with "mullvad") {
-    "mv"
+  if ($profile | str starts-with "quad9") {
+    "q9"
   } else if ($profile | str starts-with "cloudflare") {
     "cf"
   } else if ($profile | str starts-with "automatic") {

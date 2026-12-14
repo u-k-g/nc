@@ -33,7 +33,7 @@
                   dns_servers="$("$networksetup" -getdnsservers "$service")"
 
                   if printf '%s\n' "$dns_servers" | ${grepCommand} -Fxq "127.0.0.1"; then
-                    echo "mullvad"
+                    echo "quad9"
                   elif printf '%s\n' "$dns_servers" | ${grepCommand} -Fxq "1.1.1.1"; then
                     echo "cloudflare"
                   elif printf '%s\n' "$dns_servers" | ${grepCommand} -Fq "There aren't any DNS Servers set"; then
@@ -55,7 +55,7 @@
                   fi
                 }
 
-                set_mullvad() {
+                set_quad9() {
                   start_proxy
                   ${sudoCommand} "$networksetup" -setdnsservers "$service" 127.0.0.1
                 }
@@ -78,7 +78,7 @@
               ''
                 current_profile() {
                   if ${resolvconfCommand} -l static 2>/dev/null | ${grepCommand} -Fxq "nameserver 127.0.0.1"; then
-                    echo "mullvad"
+                    echo "quad9"
                   elif ${resolvconfCommand} -l static 2>/dev/null | ${grepCommand} -Fxq "nameserver 1.1.1.1"; then
                     echo "cloudflare"
                   elif ${resolvconfCommand} -i static 2>/dev/null | ${grepCommand} -Fxq "static"; then
@@ -88,7 +88,7 @@
                   fi
                 }
 
-                set_mullvad() {
+                set_quad9() {
                   ${sudoCommand} ${systemctlCommand} start dnscrypt-proxy.service
                   printf '%s\n' "nameserver 127.0.0.1" | ${sudoCommand} ${resolvconfCommand} -m 1 -a static
                 }
@@ -114,8 +114,8 @@
 
             show_status() {
               case "$(current_profile)" in
-                mullvad)
-                  echo "mullvad (base.dns.mullvad.net via encrypted DNS)"
+                quad9)
+                  echo "quad9 (dns.quad9.net via encrypted DNS)"
                   ;;
                 cloudflare)
                   echo "cloudflare (1.1.1.1)"
@@ -131,10 +131,10 @@
 
             set_profile() {
               case "$1" in
-                mv|mullvad|base)
-                  set_mullvad
+                q9|quad9)
+                  set_quad9
                   flush_cache
-                  echo "DNS: mullvad (base.dns.mullvad.net via encrypted DNS)"
+                  echo "DNS: quad9 (dns.quad9.net via encrypted DNS)"
                   ;;
                 cf|cloudflare|1.1.1.1)
                   set_cloudflare
@@ -147,7 +147,7 @@
                   echo "DNS: automatic (network-provided DNS)"
                   ;;
                 *)
-                  echo "usage: dns [mv|cf|no|cycle|status]" >&2
+                  echo "usage: dns [q9|cf|no|cycle|status]" >&2
                   exit 2
                   ;;
               esac
@@ -155,19 +155,19 @@
 
             action="''${1:-cycle}"
             case "$action" in
-              mv|mullvad|base|cf|cloudflare|1.1.1.1|no|automatic|auto|none|off)
+              q9|quad9|cf|cloudflare|1.1.1.1|no|automatic|auto|none|off)
                 set_profile "$action"
                 ;;
               cycle)
                 case "$(current_profile)" in
-                  mullvad)
+                  quad9)
                     set_profile cloudflare
                     ;;
                   cloudflare)
                     set_profile automatic
                     ;;
                   automatic|custom)
-                    set_profile mullvad
+                    set_profile quad9
                     ;;
                 esac
                 ;;
@@ -175,7 +175,7 @@
                 show_status
                 ;;
               *)
-                echo "usage: dns [mv|cf|no|cycle|status]" >&2
+                echo "usage: dns [q9|cf|no|cycle|status]" >&2
                 exit 2
                 ;;
             esac

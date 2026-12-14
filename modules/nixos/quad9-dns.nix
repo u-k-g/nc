@@ -17,7 +17,7 @@ in
     services.dnscrypt-proxy = {
       enable = true;
       settings = {
-        server_names = singleton "mullvad-base";
+        server_names = singleton "quad9";
         listen_addresses = singleton "127.0.0.1:53";
 
         ipv4_servers = true;
@@ -27,7 +27,7 @@ in
         odoh_servers = false;
         ignore_system_dns = true;
 
-        static.mullvad-base.stamp = "sdns://AgMAAAAAAAAACzE5NC4yNDIuMi40ABRiYXNlLmRucy5tdWxsdmFkLm5ldAovZG5zLXF1ZXJ5";
+        static.quad9.stamp = "sdns://AgMAAAAAAAAABzkuOS45LjkADWRucy5xdWFkOS5uZXQKL2Rucy1xdWVyeQ";
       };
     };
   };

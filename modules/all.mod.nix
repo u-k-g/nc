@@ -38,7 +38,7 @@
     launchd-env = ./darwin/launchd-env.nix;
     login = ./darwin/login.nix;
     menu = ./darwin/menu.nix;
-    mullvad-dns = ./darwin/mullvad-dns.nix;
+    quad9-dns = ./darwin/quad9-dns.nix;
     paneru = ./darwin/paneru.nix;
     screencapture = ./darwin/screencapture.nix;
     sudo = ./darwin/sudo.nix;
@@ -59,7 +59,7 @@
     graphics = ./nixos/graphics.nix;
     hardware = ./nixos/hardware.nix;
     keycode-remap = ./nixos/keycode-remap.nix;
-    mullvad-dns = ./nixos/mullvad-dns.nix;
+    quad9-dns = ./nixos/quad9-dns.nix;
     nixos = ./nixos/default.nix;
     niri = ./nixos/niri.nix;
     nvidia = ./nixos/nvidia.nix;
