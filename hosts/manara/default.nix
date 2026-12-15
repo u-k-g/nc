@@ -31,6 +31,7 @@ in
   nc.nixos.cosmic.enable = true;
   nc.nixos.pancakeslicer.enable = true;
   nc.nixos.server.enable = true;
+  nc.nixos.solidcraft.enable = true;
   nc.nixos.t3-server.enable = true;
   nc.nixos.browse-kiosk.enable = true;
 

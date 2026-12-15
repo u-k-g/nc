@@ -7,6 +7,7 @@
 }:
 
 let
+  inherit (lib.attrsets) optionalAttrs;
   inherit (lib.generators) toJSON;
   inherit (lib.meta) getExe;
   inherit (lib.strings) optionalString;
@@ -250,13 +251,30 @@ in
           provider = "exa";
         };
 
-        mcp.servers.browse = {
-          type = "local";
-          # Pin the binary: a GUI-launched OpenCode has no pnpm bin on PATH.
-          command = [ "${opencodePnpmHome}/bin/browse" "mcp" ];
-          cwd = "~";
-          pool = true;
-          environment.OPENCODE_BROWSER_RUNTIME = "auto-update";
+        mcp.servers = {
+          browse = {
+            type = "local";
+            # Pin the binary: a GUI-launched OpenCode has no pnpm bin on PATH.
+            command = [
+              "${opencodePnpmHome}/bin/browse"
+              "mcp"
+            ];
+            cwd = "~";
+            pool = true;
+            environment.OPENCODE_BROWSER_RUNTIME = "auto-update";
+          };
+        }
+        // optionalAttrs (config.nc.nixos.solidcraft.enable or false) {
+          solidcraft = {
+            type = "local";
+            command = [
+              (getExe inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.solidcraft-cli)
+              "mcp"
+              "--headless"
+              "--allow-any-path"
+              "--render-gpu"
+            ];
+          };
         };
 
         permissions = [
