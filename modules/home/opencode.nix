@@ -251,6 +251,12 @@ in
           provider = "exa";
         };
 
+        experimental = {
+          full_codemode = true;
+          codemode_repl = true;
+          codemode_agents = true;
+        };
+
         mcp.servers = {
           browse = {
             type = "local";
