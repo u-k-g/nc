@@ -9,6 +9,7 @@
 let
   inherit (lib.attrsets) optionalAttrs;
   inherit (lib.generators) toJSON;
+  inherit (lib.lists) singleton;
   inherit (lib.meta) getExe;
   inherit (lib.strings) optionalString;
   user = config.nc.user;
@@ -107,6 +108,17 @@ let
     pkgs.coreutils
     pkgs.bashInteractive
   ];
+
+  # The Antigravity ACP plugin's tools bridge runs as `node <plugin file>`
+  # and needs Node 26, while the profile ships Node 24. Wrap the manually
+  # installed agy so only the bridge sees Node 26 first on PATH.
+  agyWithNode26 = pkgs.writeShellApplication {
+    name = "agy";
+    runtimeInputs = [ pkgs.nodejs_26 ];
+    text = /* bash */ ''
+      exec ${user.homeDirectory}/.local/bin/agy "$@"
+    '';
+  };
 
   opencodeDesktopDataDir = "${user.homeDirectory}/.local/share/opencode";
   opencodeDesktopApp = "${opencodeDesktopDataDir}/OpenCode.app";
@@ -255,6 +267,15 @@ in
           full_codemode = true;
           codemode_repl = true;
           codemode_agents = true;
+        };
+
+        plugins = singleton {
+          package = "@josegalre/opencode-plugin-antigravity-acp";
+          options = {
+            command = getExe agyWithNode26;
+            tools = true;
+            models = "gemini";
+          };
         };
 
         mcp.servers = {
