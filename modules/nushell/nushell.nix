@@ -272,12 +272,25 @@ let
         | where { not ($in | str contains "\u{fffd}") }
         | str join "\n"
       )
-      let prompt = $skill + "\n\n" + $diff_text
-      let run = (^opencode run --model "opencode-go/glm-5.3-flash#low" -- $prompt | complete)
+      let payload = (
+        {
+          prompt: ($skill + "\n\n" + $diff_text)
+          model: {
+            providerID: "opencode-go"
+            id: "glm-5.3-flash"
+            variant: "low"
+          }
+        }
+        | to json -r
+      )
+      let run = (
+        ^opencode api post /api/experimental/generate/text --data $payload
+        | complete
+      )
 
       if $run.exit_code != 0 {
         error make {
-          msg: "opencode run failed"
+          msg: "opencode generate failed"
           label: {
             text: ($run.stderr | str trim)
             span: (metadata $run.stderr).span
@@ -285,14 +298,7 @@ let
         }
       }
 
-      let commit_message = (
-        $run.stdout
-        | ansi strip
-        | lines
-        | each { str trim }
-        | where { not ($in | is-empty) }
-        | last
-      )
+      let commit_message = ($run.stdout | from json | get data.text | str trim)
 
       if $commit_message != null {
         let describe = (^${getExe pkgs.jujutsu} describe -m $commit_message | complete)
@@ -345,10 +351,7 @@ let
   ];
 
   pkillBin =
-    if pkgs.stdenv.hostPlatform.isDarwin then
-      "/usr/bin/pkill"
-    else
-      "${pkgs.procps}/bin/pkill";
+    if pkgs.stdenv.hostPlatform.isDarwin then "/usr/bin/pkill" else "${pkgs.procps}/bin/pkill";
 
   # Kitty sends SIGHUP to the process it started. Nushell panics and spins if
   # that arrives while a background job exists, so this parent turns the
