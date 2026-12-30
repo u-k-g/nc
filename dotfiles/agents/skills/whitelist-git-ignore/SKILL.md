@@ -1,6 +1,6 @@
 ---
 name: whitelist-git-ignore
-description: Create or update a deny-by-default .gitignore. Use for whitelist-only, allowlist, or nc-style .gitignore requests.
+description: Create or update a deny-by-default .gitignore. Use for whitelist-only or allowlist .gitignore requests.
 ---
 
 # Whitelist Git Ignore
