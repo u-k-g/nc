@@ -249,9 +249,23 @@ let
           pkgs.stdenv.hostPlatform.system
         ];
 
+  wrtcmtmsgPrompt = ''
+    Write a single plain-text VCS commit message subject from the diff below in `<scope>: <description>` format, and nothing else.
+
+    Rules:
+    - `<scope>` is the changed area (module, package, directory, subsystem), not a conventional-commit type like `feat` or `fix` unless that is the area name.
+    - Capture the highest-level intent, not mechanical edits or formatting.
+    - Imperative verb, active voice, sentence case, no trailing period.
+    - Use the codebase's real names without backticks. One thought per subject.
+    - Output plain text only: no backticks, code fences, bullets, quotes, or prefixes.
+
+    BAD: fix: update `SyncWorker` and refactor helper methods for better reliability
+    GOOD: sync: retry failed SyncWorker uploads with exponential backoff
+  '';
+
   wrtcmtmsgConfig = ''
     def wrtcmtmsg [] {
-      let diff = (^${getExe pkgs.jujutsu} diff --git --no-pager | complete)
+      let diff = (^${getExe pkgs.jujutsu} diff --git --color=never --no-pager | complete)
 
       if $diff.exit_code != 0 {
         error make {
@@ -263,7 +277,7 @@ let
         }
       }
 
-      let skill = open --raw ${toJSON { } "${home}/.agents/skills/wrtcmtmsg/SKILL.md"}
+      let instructions = ${toJSON { } wrtcmtmsgPrompt}
       let diff_text = (
         $diff.stdout
         | into binary
@@ -274,7 +288,7 @@ let
       )
       let payload = (
         {
-          prompt: ($skill + "\n\n" + $diff_text)
+          prompt: ($instructions + "\n\n" + $diff_text)
           model: {
             providerID: "opencode-go"
             id: "glm-5.3-flash"

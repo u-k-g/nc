@@ -18,12 +18,14 @@
         ;
 
       skills = [
+        "babysit-pr"
         "file-pr"
+        "full-stop"
         "handoff"
         "jj"
+        "modernize"
         "nix"
         "whitelist-git-ignore"
-        "wrtcmtmsg"
       ];
 
       skillsDir = ../dotfiles/agents/skills;

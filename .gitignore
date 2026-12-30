@@ -36,12 +36,14 @@
 !dotfiles/agents/agents.global.md
 !dotfiles/agents/agents.manara.md
 !dotfiles/agents/agents.opencode.md
+!dotfiles/agents/skills/babysit-pr/SKILL.md
 !dotfiles/agents/skills/file-pr/SKILL.md
+!dotfiles/agents/skills/full-stop/SKILL.md
 !dotfiles/agents/skills/handoff/SKILL.md
 !dotfiles/agents/skills/jj/SKILL.md
+!dotfiles/agents/skills/modernize/SKILL.md
 !dotfiles/agents/skills/nix/SKILL.md
 !dotfiles/agents/skills/whitelist-git-ignore/SKILL.md
-!dotfiles/agents/skills/wrtcmtmsg/SKILL.md
 !dotfiles/config/FreeCAD/v1-1/system.cfg
 !dotfiles/config/FreeCAD/v1-1/user.cfg
 !dotfiles/config/atuin/config.toml
