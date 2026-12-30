@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -28,12 +29,11 @@ in
     homeDirectory = "/home/ukg";
   };
 
-  nc.nixos.cosmic.enable = true;
+  nc.nixos.agent-screen.enable = true;
   nc.nixos.pancakeslicer.enable = true;
   nc.nixos.server.enable = true;
   nc.nixos.solidcraft.enable = true;
   nc.nixos.t3-server.enable = true;
-  nc.nixos.browse-kiosk.enable = true;
 
   programs.blip.enable = true;
 
@@ -200,8 +200,16 @@ in
   # Avoid stranding Tailscale's coordination connection on an expired temporary address.
   networking.tempAddresses = "disabled";
 
-  # Fail established TCP connections sooner when their path stops acknowledging data.
-  boot.kernel.sysctl."net.ipv4.tcp_retries2" = 8;
+  # Crash recovery and resource guardrails for long-running agent work.
+  boot.kernel.sysctl = {
+    "fs.inotify.max_user_instances" = 1024;
+    "fs.inotify.max_user_watches" = 524288;
+    "kernel.panic" = 10;
+    "kernel.panic_on_oops" = 1;
+    # Fail established TCP connections sooner when their path stops acknowledging data.
+    "net.ipv4.tcp_retries2" = 8;
+    "vm.max_map_count" = 1048576;
+  };
 
   services.tailscale = {
     enable = true;
@@ -226,7 +234,30 @@ in
     };
   };
 
+  security.pam.loginLimits = [
+    {
+      domain = "*";
+      type = "soft";
+      item = "nofile";
+      value = "65536";
+    }
+    {
+      domain = "*";
+      type = "hard";
+      item = "nofile";
+      value = "1048576";
+    }
+  ];
+
   security.sudo.wheelNeedsPassword = mkForce false;
+
+  systemd.settings.Manager = {
+    DefaultLimitNOFILE = "65536:1048576";
+    RebootWatchdogSec = "2min";
+    RuntimeWatchdogSec = "30s";
+  };
+
+  systemd.user.settings.Manager.DefaultLimitNOFILE = "65536:1048576";
 
   services.logind.settings.Login = {
     HandleLidSwitch = "ignore";
@@ -364,6 +395,20 @@ in
       "render"
       "video"
       "wheel"
+    ];
+
+    packages = with pkgs; [
+      bc
+      bun
+      ffmpeg
+      file
+      gcc
+      gnumake
+      imagemagick
+      sqlite
+      tmux
+      wget
+      inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.manara-doctor
     ];
 
     openssh.authorizedKeys.keys = singleton "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPVbh74Osri8TqrnMnwMIN4RWJhXSRpyZ5HJpEK5PTwX ukghori08@gmail.com";

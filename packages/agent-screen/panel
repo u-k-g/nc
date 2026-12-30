@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# The desktop of one screen: dark terminal colors, the picture behind the windows,
+# and the bar. `panel main` for the main screen, `panel agent` for an agent screen.
+#
+# For your own picture on all screens, put it in ~/.config/t3os/wallpaper.png.
+size=1440x900
+conf=$HOME/.config/t3os
+cache=$HOME/.cache/t3os
+xdg_dir=${T3OS_XDG_DIR:-/etc/xdg/t3os}
+mkdir -p "$cache" "$conf"
+xrdb -nocpp -merge "$xdg_dir/Xresources"
+
+if [ -s "$conf/wallpaper.png" ]; then
+  image=$cache/wallpaper.png
+  # Keep a copy in the size of the screen. A 6K picture costs 6 seconds and 350 MB
+  # each time, and every agent session starts a screen. The copy gets the date of the
+  # picture, because a picture that `mv` or `cp -p` puts here can be older than the copy.
+  if [ ! -e "$image" ] || [ "$image" -nt "$conf/wallpaper.png" ] || [ "$conf/wallpaper.png" -nt "$image" ]; then
+    # The date is read first: a picture that changes during the work has another date.
+    touch -r "$conf/wallpaper.png" "$image.$$.date" &&
+      magick "$conf/wallpaper.png" -resize "$size^" -gravity center -extent "$size" -depth 8 "png:$image.$$" &&
+      touch -r "$image.$$.date" "$image.$$" && mv -f "$image.$$" "$image"
+    rm -f "$image.$$.date"
+  fi
+  feh --no-fehbg --bg-fill "$image"
+elif [ -n "${T3OS_WALLPAPER:-}" ] && [ -f "$T3OS_WALLPAPER" ]; then
+  feh --no-fehbg --bg-fill "$T3OS_WALLPAPER"
+else
+  xsetroot -solid '#100f12'
+fi
+exec tint2 -c "$xdg_dir/tint2rc"

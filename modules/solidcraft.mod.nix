@@ -30,7 +30,7 @@
 
           # Install the latest stable solidcraft-cli release tarball into
           # ~/.local/share/solidcraft-cli and extract its built-in agent skills
-          # into ~/.agents/skills and ~/.claude/skills on activation.
+          # into ~/.agents/skills on activation.
           activationScripts.solidcraft-cli-latest =
             mkIf cfg.enable /* bash */ ''
               (
@@ -53,7 +53,6 @@
                 old_dir="$data_dir.old"
                 state_file="$home_dir/.local/state/solidcraft-cli/source"
                 agents_skills_dir="$home_dir/.agents/skills"
-                claude_skills_dir="$home_dir/.claude/skills"
 
                 release_is_valid() {
                   [ -x "$1/solidcraft-cli" ]
@@ -63,7 +62,7 @@
                   local bin=$1
                   local skill="" line files file target
 
-                  mkdir --parents "$agents_skills_dir" "$claude_skills_dir"
+                  mkdir --parents "$agents_skills_dir"
 
                   while IFS= read -r line; do
                     if [[ "$line" =~ ^solidcraft-[a-z0-9-]+$ ]]; then
@@ -72,32 +71,25 @@
                       files="''${line#  files: }"
                       IFS=',' read -r -a file_list <<< "$files"
 
-                      for target in "$agents_skills_dir/$skill" "$claude_skills_dir/$skill"; do
-                        rm --recursive --force "$target.new"
-                        mkdir --parents "$target.new"
-                      done
+                      target="$agents_skills_dir/$skill"
+                      rm --recursive --force "$target.new"
+                      mkdir --parents "$target.new"
 
                       for file in "''${file_list[@]}"; do
                         file="''${file# }"
-                        for target in "$agents_skills_dir/$skill" "$claude_skills_dir/$skill"; do
-                          mkdir --parents "$target.new/$(dirname "$file")"
-                        done
+                        mkdir --parents "$target.new/$(dirname "$file")"
 
                         if [[ "$file" == "SKILL.md" ]]; then
                           LD_LIBRARY_PATH=${pkgs.stdenv.cc.cc.lib}/lib "$bin" skill "$skill" \
-                            > "$agents_skills_dir/$skill.new/$file"
+                            > "$target.new/$file"
                         else
                           LD_LIBRARY_PATH=${pkgs.stdenv.cc.cc.lib}/lib "$bin" skill "$skill" "$file" \
-                            > "$agents_skills_dir/$skill.new/$file"
+                            > "$target.new/$file"
                         fi
-
-                        cp "$agents_skills_dir/$skill.new/$file" "$claude_skills_dir/$skill.new/$file"
                       done
 
-                      for target in "$agents_skills_dir/$skill" "$claude_skills_dir/$skill"; do
-                        rm --recursive --force "$target"
-                        mv "$target.new" "$target"
-                      done
+                      rm --recursive --force "$target"
+                      mv "$target.new" "$target"
 
                       skill=""
                     fi
@@ -138,8 +130,7 @@
                 if release_is_valid "$data_dir" \
                   && [ -f "$state_file" ] \
                   && [ "$(< "$state_file")" = "$asset_url" ]; then
-                  if [ ! -f "$agents_skills_dir/solidcraft-modeling/SKILL.md" ] \
-                    || [ ! -f "$claude_skills_dir/solidcraft-modeling/SKILL.md" ]; then
+                  if [ ! -f "$agents_skills_dir/solidcraft-modeling/SKILL.md" ]; then
                     install_skills "$data_dir/solidcraft-cli"
                   fi
                   printf 'SolidCraft CLI %s is already installed\n' "$tag"

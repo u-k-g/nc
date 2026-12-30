@@ -94,6 +94,26 @@
           )
         '';
 
+        # T3's sleep inhibitor blocks suspend while agents are busy, which
+        # makes the host fail to suspend. Turn it off in the user settings.
+        nc.userActivationScripts.t3-settings = mkIf config.nc.nixos.t3-server.enable /* bash */ ''
+          settings_dir=${escapeShellArg "${home}/.t3/userdata"}
+          settings="$settings_dir/settings.json"
+
+          ${getExe' pkgs.coreutils "mkdir"} --parents "$settings_dir"
+
+          if [ ! -e "$settings" ]; then
+            umask 077
+            printf '%s\n' '{"keepAwakeWhileAgentsWork": false}' > "$settings"
+          elif ! ${getExe pkgs.jq} --exit-status '.keepAwakeWhileAgentsWork == false' "$settings" >/dev/null 2>&1; then
+            tmp="$settings.tmp.$$"
+            umask 077
+            ${getExe pkgs.jq} '.keepAwakeWhileAgentsWork = false' "$settings" > "$tmp"
+            ${getExe' pkgs.coreutils "chmod"} 0600 "$tmp"
+            ${getExe' pkgs.coreutils "mv"} --force "$tmp" "$settings"
+          fi
+        '';
+
         # `t3 service install` writes a user unit whose ExecStart pins a
         # versioned runtime path. Keeping it alongside this module's system
         # unit makes both claim 127.0.0.1:3773 and ~/.t3/userdata, and the
@@ -149,8 +169,10 @@
           wantedBy = singleton "multi-user.target";
 
           path = [
-            "${home}/.local/bin"
+            "/etc/profiles/per-user/${config.nc.user.name}"
+            "${home}/.local"
             pnpmHome
+            "/run/current-system/sw"
             pkgs.nodejs
             pkgs.git
             pkgs.tailscale

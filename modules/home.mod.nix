@@ -16,7 +16,10 @@
       home = {
         clobberByDefault = true;
         extraModules = attrValues self.homeModules;
-        specialArgs = { inherit inputs; };
+        specialArgs = {
+          inherit inputs;
+          hostName = config.networking.hostName;
+        };
 
         users.${config.nc.user.name}.directory = config.nc.user.homeDirectory;
       };

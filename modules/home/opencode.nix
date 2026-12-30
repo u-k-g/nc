@@ -10,11 +10,15 @@ let
   inherit (lib.attrsets) optionalAttrs;
   inherit (lib.generators) toJSON;
   inherit (lib.lists) singleton;
-  inherit (lib.meta) getExe;
+  inherit (lib.meta) getExe getExe';
+  inherit (lib.modules) mkIf;
   inherit (lib.strings) optionalString;
   user = config.nc.user;
   theme = config.nc.theme;
   themeName = "nc-${theme.slug}";
+
+  agentScreenEnabled = config.nc.nixos.agent-screen.enable or false;
+  agentScreenPkg = inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.agent-screen;
 
   permissionRule = action: resource: effect: {
     inherit action resource effect;
@@ -260,31 +264,42 @@ in
 
         plugins = singleton "opencode-antigravity-plugin";
 
-        mcp.servers = {
-          browse = {
-            type = "local";
-            # Pin the binary: a GUI-launched OpenCode has no pnpm bin on PATH.
-            command = [
-              "${opencodePnpmHome}/bin/browse"
-              "mcp"
-            ];
-            cwd = "~";
-            pool = true;
-            environment.OPENCODE_BROWSER_RUNTIME = "auto-update";
+        mcp.servers =
+          optionalAttrs (!agentScreenEnabled) {
+            browse = {
+              type = "local";
+              # Pin the binary: a GUI-launched OpenCode has no pnpm bin on PATH.
+              command = [
+                "${opencodePnpmHome}/bin/browse"
+                "mcp"
+              ];
+              cwd = "~";
+              pool = true;
+              environment.OPENCODE_BROWSER_RUNTIME = "auto-update";
+            };
+          }
+          // optionalAttrs agentScreenEnabled {
+            desktop = {
+              type = "local";
+              command = [
+                (getExe' agentScreenPkg "desktop-mcp")
+              ];
+              cwd = "~";
+              enabled = true;
+            };
+          }
+          // optionalAttrs (config.nc.nixos.solidcraft.enable or false) {
+            solidcraft = {
+              type = "local";
+              command = [
+                (getExe inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.solidcraft-cli)
+                "mcp"
+                "--headless"
+                "--allow-any-path"
+                "--render-gpu"
+              ];
+            };
           };
-        }
-        // optionalAttrs (config.nc.nixos.solidcraft.enable or false) {
-          solidcraft = {
-            type = "local";
-            command = [
-              (getExe inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.solidcraft-cli)
-              "mcp"
-              "--headless"
-              "--allow-any-path"
-              "--render-gpu"
-            ];
-          };
-        };
 
         permissions = [
           (permissionRule "websearch" "*" "allow")
@@ -395,7 +410,7 @@ in
       )
     '';
 
-    activationScripts.browse-latest = ''
+    activationScripts.browse-latest = mkIf (!agentScreenEnabled) ''
       (
         set -euo pipefail
 

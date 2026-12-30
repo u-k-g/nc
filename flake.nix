@@ -39,16 +39,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    taste-skill = {
-      url = "github:leonxlnx/taste-skill";
-      flake = false;
-    };
-
-    pstack = {
-      url = "github:backnotprop/pstack";
-      flake = false;
-    };
-
     toshy = {
       url = "github:RedBearAK/Toshy";
       inputs.nixpkgs.follows = "nixpkgs";
