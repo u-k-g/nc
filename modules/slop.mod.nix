@@ -18,18 +18,10 @@
         ;
 
       skills = [
-        "correct"
-        "design-taste-frontend"
+        "file-pr"
         "handoff"
+        "jj"
         "nix"
-        "principle-boundary-discipline"
-        "principle-encode-lessons-in-structure"
-        "principle-fix-root-causes"
-        "principle-foundational-thinking"
-        "principle-guard-the-context-window"
-        "principle-laziness-protocol"
-        "principle-minimize-reader-load"
-        "principle-subtract-before-you-add"
         "whitelist-git-ignore"
         "wrtcmtmsg"
       ];
