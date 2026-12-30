@@ -24,7 +24,7 @@ description: Run Jujutsu (jj) VCS workflows. Use when doing any VCS work in a jj
 ## Workflows
 
 ### Start work
-`jj f`, then `jj new dev@origin` or `jj new main@origin`.
+`jj f`, then `jj new <main branch>@origin`.
 
 ### Commit and push
 Finish work with `jj c -m "<msg>"` (use `jj desc -m "<msg>"` only to edit a message without starting a new commit).
@@ -39,17 +39,9 @@ If the user did not specify which bookmark to update or create, **ask before pus
 - Rewritten bookmarks: plain `jj p` (no `--force-with-lease`)
 - Open PR: `gh pr create --base <base> --head <bookmark>`
 
-### Merge base into bookmark
+### Catch up onto moved base
 1. `jj f`
-2. `jj new <bookmark>@origin <base>@origin` (for fork/upstream sync use `<branch>@upstream` and prefer upstream's implementation on overlap)
-3. Resolve conflicts (`jj resolve --list`, `jj resolve-ast`, or edit files)
-4. `jj b s <bookmark> -r @`
-5. `jj c -m "<msg>"`
-6. `jj p`
-
-### Rebase onto moved base
-1. `jj f`
-2. `jj rebase -b <bookmark> -d dev@origin` (or `-s`/`-r` for partial stacks)
+2. `jj rebase -b <bookmark> -d <base>@origin` (e.g. `dev@origin` or `main@origin`; use `-s`/`-r` for partial stacks)
 3. For stack conflicts, resolve at the earliest conflicted commit (`jj new <rev>`), `jj sq` the fix into it, and `jj a` any duplicate empty commits
 4. Verify `jj resolve --list` is empty and downstream code still fits the updated base, then `jj p`
 
