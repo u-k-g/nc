@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import ipaddress
 import json
 import os
 import pwd
@@ -562,6 +563,10 @@ def listeners_on_port(port: int) -> tuple[list[str] | None, str]:
     return addresses, ""
 
 
+TAILSCALE_V4 = ipaddress.ip_network("100.64.0.0/10")
+TAILSCALE_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+
+
 def is_loopback(address: str) -> bool:
     address = address.split("%", 1)[0]
     if address in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
@@ -569,22 +574,42 @@ def is_loopback(address: str) -> bool:
     return address.startswith("127.")
 
 
-def check_loopback_port(port: int) -> tuple[bool, str]:
+def is_tailscale(address: str) -> bool:
+    raw = address.split("%", 1)[0]
+    try:
+        ip = ipaddress.ip_address(raw)
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv4Address):
+        return ip in TAILSCALE_V4
+    if ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped in TAILSCALE_V4
+    return ip in TAILSCALE_V6
+
+
+def check_loopback_port(port: int, allow_tailscale: bool = False) -> tuple[bool, str]:
     addresses, error = listeners_on_port(port)
     if addresses is None:
         return False, f"ss failed: {error}"
     if not addresses:
         return False, f"port {port} is not listening"
-    bad = [address for address in addresses if not is_loopback(address)]
+    if not any(is_loopback(address) for address in addresses):
+        return False, f"port {port} is not listening on loopback ({', '.join(sorted(set(addresses)))})"
+    bad = [
+        address
+        for address in addresses
+        if not is_loopback(address) and not (allow_tailscale and is_tailscale(address))
+    ]
     if bad:
-        return False, f"port {port} listening on non-loopback {', '.join(sorted(set(bad)))}"
+        scope = "non-loopback/non-tailscale" if allow_tailscale else "non-loopback"
+        return False, f"port {port} listening on {scope} {', '.join(sorted(set(bad)))}"
     return True, f"{port} on {', '.join(sorted(set(addresses)))}"
 
 
 def check_screen_vnc() -> tuple[bool, str]:
     problems = []
     details = []
-    ok, detail = check_loopback_port(5999)
+    ok, detail = check_loopback_port(5999, allow_tailscale=True)
     if not ok:
         problems.append(detail)
     else:
@@ -975,8 +1000,8 @@ def check_firewall_tailscale() -> tuple[bool, str]:
     else:
         details.append("tailscale0 trusted")
 
-    for port in (3773, 5999):
-        ok, detail = check_loopback_port(port)
+    for port, allow_tailscale in ((3773, False), (5999, True)):
+        ok, detail = check_loopback_port(port, allow_tailscale=allow_tailscale)
         if not ok:
             problems.append(detail)
         else:

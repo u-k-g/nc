@@ -165,36 +165,16 @@
       '';
 
       startDisplay = pkgs.writeShellScript "t3os-display-start" /* bash */ ''
-        gpu=
-        for ((i = 0; i < 60; i++)); do
-          gpu=
-          for node in /dev/dri/renderD*; do
-            if [ -e "$node" ]; then
-              gpu=$node
-              break
-            fi
-          done
-          if [ -n "$gpu" ]; then
-            break
-          fi
-          ${getExe' pkgs.coreutils "sleep"} 0.5
-        done
-
-        args=(
-          :99
-          -geometry 1440x900
-          -depth 24
-          -localhost
-          -rfbport 5999
-          -SecurityTypes VncAuth
-          -PasswordFile "$HOME/.config/t3os/vncpasswd"
-          -AlwaysShared
+        exec ${getExe' pkgs.tigervnc "Xvnc"} \
+          :99 \
+          -geometry 1440x900 \
+          -depth 24 \
+          -localhost \
+          -rfbport 5999 \
+          -SecurityTypes VncAuth \
+          -PasswordFile "$HOME/.config/t3os/vncpasswd" \
+          -AlwaysShared \
           -desktop "$(${getExe' pkgs.coreutils "uname"} -n)"
-        )
-        if [ -n "$gpu" ]; then
-          args+=(-rendernode "$gpu")
-        fi
-        exec ${getExe' pkgs.tigervnc "Xvnc"} "''${args[@]}"
       '';
     in
     {

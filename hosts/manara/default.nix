@@ -274,6 +274,8 @@ in
     criticalPowerAction = "Ignore";
   };
 
+  services.power-profiles-daemon.enable = true;
+
   systemd.sleep.settings.Sleep = {
     AllowSuspend = false;
     AllowHibernation = false;

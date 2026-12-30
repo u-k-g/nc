@@ -383,13 +383,11 @@ class Spaces:
         # before the first ends, only one file is left. So each screen has its own folder.
         with open(f"{folder}/chrome/Default/Preferences", "w") as f:
             json.dump({"download": {"default_directory": f"{HOME}/Downloads/screen-{n}"}}, f)
-        gpu = sorted(glob.glob("/dev/dri/renderD*"))[:1]
         in_space(n, tool("Xvnc", "T3OS_XVNC"), display(n), "-geometry", "1440x900", "-depth", "24",
                  "-localhost", "-rfbport", str(port(n)), "-SecurityTypes", "VncAuth",
                  "-PasswordFile", f"{HOME}/.config/t3os/vncpasswd", "-AlwaysShared",
                  "-AcceptSetDesktopSize=0",  # a viewer must not change the size under the agent
-                 "-desktop", f"{os.uname().nodename} space {n}",
-                 *(["-rendernode", gpu[0]] if gpu else []))
+                 "-desktop", f"{os.uname().nodename} space {n}")
         for _ in range(100):
             if os.path.exists(x_socket(n)):
                 break
