@@ -1,87 +1,61 @@
 ---
 name: jj
-description: Run Jujutsu (jj) workflows for fetching, branching, rebasing, resolving conflicts, committing, bookmarking, pushing, recovery, and reading diffs cleanly. Use when doing VCS work in a jj repo.
+description: Run Jujutsu (jj) VCS workflows. Use when doing any VCS work in a jj repo.
 ---
 
 # jj
 
-## Hard rules
+## Rules
 
-- Never use `git` branches (`git switch`, `git checkout`, `git commit`). Always use `jj`.
-- Never run mutating `jj` commands unless the user explicitly asks.
-- Never squash (`jj sq`) unless explicitly asked (except folding a conflict fix into its conflicted rebased commit). Keep separate commits per logical change.
-- Never move commits across PR branches without asking first.
-- Verify the checkout directory (`pwd`) before mutating when multiple clones exist (e.g. `vigil`, `vigilthree`, `vigilfour`).
-- Always pass `-m "<msg>"` to `jj c` / `jj desc`. Bare `jj c` opens `hx` and fails in headless shells.
-- Prefer the user's aliases (`jj f`, `jj c -m`, `jj ba`, `jj p`, `jj p -c @-`) over verbose `jj git ...` equivalents.
+- Always use `jj`, never `git` branches or commits.
+- Never run mutating `jj` commands unless asked.
+- Never squash (`jj sq`) or move commits across PR branches unless asked.
+- Always pass `-m "<msg>"` to `jj c` and `jj desc`.
+- Use aliases (`jj f`, `jj c -m`, `jj ba`, `jj p`, `jj p -c @-`, `jj gd`, `jj st`, `jj l`, `jj ls`, `jj u`, `jj a`).
 
-## Reading status, logs, and diffs
+## Read
 
-Default `jj diff` runs difftastic and can flood context with ANSI escapes. Always pass `--color=never --no-pager`:
-
-- Diff: `jj gd --color=never --no-pager` (alias for `jj diff --git`)
+- Diff: `jj gd --color=never --no-pager`
 - Status: `jj st --color=never`
 - Log: `jj l --color=never --no-pager`
-- Bookmarks: `jj bookmark list --color=never` (check exact names before moving or pushing)
+- Bookmarks: `jj bookmark list --color=never`
 - Files: `jj ls`
 
-Note: a `*` on a bookmark (like `main*`) can mean a stale tracked remote (such as `rad`), not just unpushed commits. Check `jj bookmark list` and `jj git remote list` before assuming it is unpushed.
+## Workflows
 
-## Common workflows
+### Start work
+`jj f`, then `jj new dev@origin` or `jj new main@origin`.
 
-### Start fresh work off a base branch
+### Commit and push
+Finish work with `jj c -m "<msg>"` (use `jj desc -m "<msg>"` only to edit a message without starting a new commit).
 
+If the user did not specify which bookmark to update or create, **ask before pushing**. Do not create a new bookmark when working on an existing PR branch.
+
+- Advance `main`: `jj ba main`, then `jj p`
+- Advance existing PR bookmark: `jj ba` (or `jj b s <bookmark> -r @-`), then `jj p`
+- New auto-named PR bookmark: `jj p -c @-`
+- New named bookmark: `jj b c <name> -r @-`, then `jj p --bookmark <name>`
+- Delete bookmark locally and remotely: `jj bookmark delete <name>`, then `jj p --deleted`
+- Rewritten bookmarks: plain `jj p` (no `--force-with-lease`)
+- Open PR: `gh pr create --base <base> --head <bookmark>`
+
+### Merge base into bookmark
 1. `jj f`
-2. `jj new dev@origin` or `jj new main@origin` (match the repo's base branch)
-
-### Finish a change: `jj c -m` vs `jj desc -m`
-
-- `jj c -m "<msg>"` finalizes `@` and opens a clean empty child so the checkout is not left dirty. Use this when finishing work.
-- `jj desc -m "<msg>"` only edits `@`'s message and leaves `@` active. Only use this when updating a message without opening a new empty commit.
-
-### Bookmarks and pushing
-
-If the user did not say whether to advance `main`, advance an existing bookmark, or create a new bookmark, **ask before pushing**. Do not create a new bookmark when changes belong on an existing PR branch.
-
-Assuming `jj c -m "<msg>"` already ran (finished commit is `@-`):
-
-- **Working right off `main`:** `jj ba main` (or `jj ba`), then `jj p`.
-- **Updating an existing PR/feature bookmark:** `jj ba` (or `jj ba <bookmark>` / `jj b s <bookmark> -r @-`), then `jj p`. If you have not run `jj c` yet: `jj b s <bookmark> -r @`, then `jj c -m "<msg>"`, then `jj p`.
-- **New PR off `dev`/`main` (auto-named bookmark):** `jj p -c @-` creates `ukg/change-<short-change-id>` on `@-` and pushes it.
-- **New explicitly named bookmark:** `jj b c <name> -r @-` (or `jj b s <name> -r @-`), then `jj p --bookmark <name>` (add `--allow-new` if jj requires it).
-- **Delete a bookmark locally and remotely:** `jj bookmark delete <name>`, then `jj p --deleted`.
-- **Rewritten bookmarks:** do not pass `--force-with-lease` (unsupported). Plain `jj p` / `jj p --bookmark <name>` handles rewritten bookmarks.
-- **PR creation:** `jj` checkouts are detached HEAD in Git, so pass the bookmark explicitly with `gh pr create --base <base> --head <bookmark>`.
-
-### Merge base into a bookmark and resolve conflicts
-
-1. `jj f`
-2. `jj new <bookmark>@origin <base>@origin` (e.g. `dev@origin`; for fork/upstream sync use `<bookmark>@origin <branch>@upstream` and prefer upstream's implementation when both sides solved the same thing)
-3. Check `jj resolve --list` and resolve conflicts (`jj resolve-ast` uses `mergiraf`, or edit files directly; markers use `snapshot` style)
+2. `jj new <bookmark>@origin <base>@origin` (for fork/upstream sync use `<branch>@upstream` and prefer upstream's implementation on overlap)
+3. Resolve conflicts (`jj resolve --list`, `jj resolve-ast`, or edit files)
 4. `jj b s <bookmark> -r @`
-5. `jj c -m "<simple msg>"`
+5. `jj c -m "<msg>"`
 6. `jj p`
 
-### Rebase / catch up onto moved base
-
+### Rebase onto moved base
 1. `jj f`
-2. `jj rebase -b <bookmark> -d dev@origin` (or `-s <rev>` / `-r <rev>` for partial stacks)
-3. If conflicts appear across a stack, resolve at the earliest conflicted commit (`jj new <first-conflict>`), fix, `jj sq` the resolution into that commit, and `jj a` any duplicate empty commits. Verify `jj resolve --list` is empty.
-4. If `jj rebase -b` explodes across many historical merge commits, linearize the net diff onto the target instead.
-5. Check whether upstream changes broke downstream assumptions on the branch, then push (`jj p`).
+2. `jj rebase -b <bookmark> -d dev@origin` (or `-s`/`-r` for partial stacks)
+3. For stack conflicts, resolve at the earliest conflicted commit (`jj new <rev>`), `jj sq` the fix into it, and `jj a` any duplicate empty commits
+4. Verify `jj resolve --list` is empty and downstream code still fits the updated base, then `jj p`
 
-### Remote host rebuild (e.g. `manara`)
-
-Push first from the local machine (`jj c -m`, `jj ba main`, `jj p`), then on the remote host run `jj f; jj new main@origin` before rebuilding. Never deploy unpushed local edits.
-
-### Recovery and temporary checkouts
-
+### Recovery and temp checkouts
 - Undo last op: `jj u`
-- Revert a multi-step rewrite: `jj op log`, then `jj op restore <opid>`
-- Recover a collapsed/squashed commit: `jj evolog -r <change>`, then `jj restore --from <old-rev>`
+- Revert multi-step rewrite: `jj op log`, then `jj op restore <opid>`
+- Recover squashed commit: `jj evolog -r <change>`, then `jj restore --from <rev>`
 - Discard file edits: `jj restore <path>`
-- Build/inspect an old commit without disturbing `@`: `jj workspace add /tmp/<name> --revision <rev>` (clean up with `jj workspace forget <name>`)
-
-## Aliases configured in nc
-
-`jj f` (`git fetch --all-remotes`), `jj p` (`git push`), `jj c` (`commit`), `jj ba` (`bookmark advance`), `jj gd` (`diff --git`), `jj sq` (`squash`), `jj a` (`abandon`), `jj u` (`undo`), `jj l` (`log`), `jj la` (`log -r ::`), `jj ls` (`file list`), `jj resolve-ast` (`resolve --tool mergiraf`).
+- Temp checkout of old rev: `jj workspace add /tmp/<name> --revision <rev>` (`jj workspace forget <name>` when done)
