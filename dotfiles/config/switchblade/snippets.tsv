@@ -1,10 +1,5 @@
 SWITCHBLADE_SNIPPETS_V1
-;date	Today's Date	calendar	{date}
-;standup	Standup Update	person.2.wave.2	Standup · {day}, {date}\n\nYesterday:\n- \n\nToday:\n- \n\nBlockers:\n- None
-;sig	Email Sign-off	signature	Thanks so much,\n\nBest regards
-;bug	Bug Report	ladybug	**Steps to reproduce**\n1. \n\n**Expected**\n\n**Actual**\n{clipboard}\n\nReported {date} at {time}
-;meet	Meeting Notes	list.bullet.clipboard	# Meeting Notes · {day} {date} · {time}\n\nAttendees:\n\nNotes:\n- \n\nAction items:\n- [ ] 
-;due	Follow-up Note	clock.badge.checkmark	Follow up · {date format="EEE, MMM d" offset=+1w} at {time format="h:mm a"}\n- {cursor}\n- Context: {clipboard}
+!date	Today's Date	calendar	{date}
 !@3	gmail	text.quote	ukghori08@gmail.com
 !@p	pmail	text.quote	uzairghori@proton.me
 !@4	num	text.quote	7039667297
