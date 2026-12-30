@@ -5,7 +5,7 @@ description: Use when editing *.nix, flakes, NixOS, nix-darwin, Pi deploy, linux
 
 # Nix
 
-Reference for structure and style: `git@github.com:RGBCube/ncc.git` (local clone `01-projects/02-clones/ncc` if present). Prefer concrete ncc patterns over guesses.
+Reference for structure and style: `git@github.com:RGBCube/ncc.git`. Prefer concrete ncc patterns over guesses.
 
 ## CLI
 
@@ -26,7 +26,6 @@ Reference for structure and style: `git@github.com:RGBCube/ncc.git` (local clone
 - Prefer `''${getExe pkgs.something}` (or `getExe'`) over bare command names in shell aliases and scripts. Use `package = getExe pkgs.something` when there are multiple usages.
 - Never put values in `let` bindings that duplicate module system options. If a value is set through `config.*`, reference it through `config.*`. Hardcoded `let` values that could be overridden via the module system are forbidden. `let` is fine for computed derivations, helper functions, and `getExe` shortcuts.
 - Prefer destructuring attrset arguments when it improves clarity: `{ home, ... }:` instead of `value: value.home`.
-- On Linux, use KDE applications (except Plasma). Dolphin over Thunar, Ark over xfce archive tools.
 - Use `"''${path}"` when the derivation context must survive. Never `toString` for those paths.
 - Inline packages use `pkgs.callPackage` with destructured args, e.g. `pkgs.callPackage ({ stdenv, writeText }: ...) { }`.
 - For inline source code in packages, use `writeText` directly in the `src` attribute rather than a separate `let` binding.

@@ -26,5 +26,5 @@ Watch an open PR until checks are green, real findings are fixed, and the branch
 ## Base drift and handoff
 
 - Run `jj f` and check `<base>@origin` before declaring the PR ready. If the branch is behind, dirty, or base commits touched files in the PR, run `modernize`.
-- If another PR makes this one obsolete, unwatch, report evidence, and ask before closing.
+- If another PR makes this one obsolete, unwatch, report evidence, and ask if you should close.
 - Once open, current with base, mergeable, non-draft, and all required checks and reviews are green, call `unwatch_pull_request` and report the PR link, head SHA, checks/reviews state, and proof.
