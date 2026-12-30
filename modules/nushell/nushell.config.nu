@@ -1,6 +1,19 @@
 use std/clip
 use std null_device
 
+if "DISPLAY" not-in $env {
+  let session_key = ($env.OPENCODE_SESSION_ID? | default ($env.CODEX_THREAD_ID? | default ""))
+  if ($session_key | is-not-empty) {
+    let key_file = $"/tmp/t3os-spaces/by-key/($session_key)"
+    if ($key_file | path exists) {
+      let display = (open --raw $key_file | str trim)
+      if ($display | str starts-with ":") {
+        $env.DISPLAY = $display
+      }
+    }
+  }
+}
+
 $env.config.buffer_editor = "hx"
 $env.config.history.file_format = "sqlite"
 $env.config.history.isolation = false

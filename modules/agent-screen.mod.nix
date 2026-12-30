@@ -57,6 +57,7 @@
 
             mkdir -p $out/libexec $out/etc/xdg/t3os $out/bin
             install -m 0755 desktop_mcp.py wait_button.py t3os-space panel $out/libexec/
+            install -m 0644 agent-shell.sh $out/libexec/
             install -m 0644 tint2rc Xresources openbox-menu.xml openbox-rc.xml $out/etc/xdg/t3os/
 
             substituteInPlace $out/etc/xdg/t3os/openbox-menu.xml \
@@ -183,6 +184,9 @@
 
       config = mkIf cfg.enable {
         systemd.tmpfiles.rules = [ "x /tmp/t3os-spaces" ];
+
+        systemd.services.t3code.environment.BASH_ENV =
+          mkIf config.nc.nixos.t3-server.enable "${agentScreenPkg}/libexec/agent-shell.sh";
 
         fonts.packages = [
           pkgs.noto-fonts

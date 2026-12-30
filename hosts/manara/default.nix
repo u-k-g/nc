@@ -14,8 +14,10 @@ let
   install = getExe' pkgs.coreutils "install";
   grep = getExe' pkgs.gnugrep "grep";
   mktemp = getExe' pkgs.coreutils "mktemp";
+  nmcli = getExe' pkgs.networkmanager "nmcli";
   powerProfilesCtl = getExe' pkgs.power-profiles-daemon "powerprofilesctl";
   systemctl = getExe' pkgs.systemd "systemctl";
+  tailscale = getExe pkgs.tailscale;
   remove = getExe' pkgs.coreutils "rm";
   systemdId128 = getExe' pkgs.systemd "systemd-id128";
   test = getExe' pkgs.coreutils "test";
@@ -385,6 +387,72 @@ in
     };
   };
 
+  systemd.services.manara-net-watchdog = {
+    description = "Recover Wi-Fi and Tailscale connectivity when offline";
+    after = [
+      "NetworkManager.service"
+      "tailscaled.service"
+    ];
+
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart =
+        getExe
+        <| pkgs.writers.writeNuBin "manara-net-watchdog" /* nu */ ''
+          let counter_file = "/run/manara-net-watchdog-fails"
+          let status = (^${tailscale} status --json --peers=false | complete)
+
+          let online = if $status.exit_code == 0 {
+            let parsed = (try { $status.stdout | from json } catch { {} })
+            ($parsed.BackendState? == "Running") and ($parsed.Self?.Online? == true)
+          } else {
+            false
+          }
+
+          if $online {
+            if ($counter_file | path exists) {
+              rm --force $counter_file
+            }
+            return
+          }
+
+          let fails = if ($counter_file | path exists) {
+            (try { open --raw $counter_file | str trim | into int } catch { 0 }) + 1
+          } else {
+            1
+          }
+          $"($fails)\n" | save --force $counter_file
+
+          if $fails < 2 {
+            print $"Tailscale offline (attempt ($fails)/2); waiting before recovery"
+            return
+          }
+
+          let nm_state = (^${nmcli} -t -f STATE general | complete)
+          if $nm_state.exit_code != 0 or ($nm_state.stdout | str trim) != "connected" {
+            print "NetworkManager not connected; nudging Wi-Fi"
+            ^${nmcli} networking on | complete | ignore
+            ^${nmcli} device wifi rescan | complete | ignore
+            ^${systemctl} try-restart NetworkManager.service | complete | ignore
+          }
+
+          print "Tailscale offline; restarting tailscaled.service"
+          ^${systemctl} try-restart tailscaled.service | complete | ignore
+          rm --force $counter_file
+        '';
+    };
+  };
+
+  systemd.timers.manara-net-watchdog = {
+    description = "Check Manara's Wi-Fi and Tailscale connectivity every 2 minutes";
+    wantedBy = singleton "timers.target";
+    timerConfig = {
+      OnBootSec = "5min";
+      OnUnitActiveSec = "2min";
+      AccuracySec = "15s";
+    };
+  };
+
   users.users.${config.nc.user.name} = {
     isNormalUser = true;
     linger = true;
@@ -401,15 +469,9 @@ in
 
     packages = with pkgs; [
       bc
-      bun
-      ffmpeg
       file
       gcc
       gnumake
-      imagemagick
-      sqlite
-      tmux
-      wget
       inputs.self.packages.${pkgs.stdenv.hostPlatform.system}.manara-doctor
     ];
 

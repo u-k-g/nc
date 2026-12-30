@@ -183,21 +183,31 @@
             pkgs.gzip
           ];
 
-          environment = {
-            HOME = home;
-            PNPM_HOME = pnpmHome;
-            SHELL = getExe pkgs.bashInteractive;
-            T3CODE_HOME = "${home}/.t3";
-            T3CODE_HOST = "127.0.0.1";
-            T3CODE_PORT = "3773";
-            T3CODE_TAILSCALE_SERVE = "true";
-            OPENCODE_DISABLE_AUTOUPDATE = "true";
-            # nix-ld only reads its library path from the environment, and
-            # systemd services do not inherit environment.variables. Without
-            # this the downloaded chrome-headless-shell cannot start, so
-            # html_render fails with a list of missing libraries.
-            NIX_LD_LIBRARY_PATH = lib.makeLibraryPath config.programs.nix-ld.libraries;
-          };
+          environment =
+            let
+              userUid =
+                if config.users.users.${config.nc.user.name}.uid != null then
+                  toString config.users.users.${config.nc.user.name}.uid
+                else
+                  "1000";
+            in
+            {
+              HOME = home;
+              PNPM_HOME = pnpmHome;
+              SHELL = getExe config.users.users.${config.nc.user.name}.shell;
+              XDG_RUNTIME_DIR = "/run/user/${userUid}";
+              DBUS_SESSION_BUS_ADDRESS = "unix:path=/run/user/${userUid}/bus";
+              T3CODE_HOME = "${home}/.t3";
+              T3CODE_HOST = "127.0.0.1";
+              T3CODE_PORT = "3773";
+              T3CODE_TAILSCALE_SERVE = "true";
+              OPENCODE_DISABLE_AUTOUPDATE = "true";
+              # nix-ld only reads its library path from the environment, and
+              # systemd services do not inherit environment.variables. Without
+              # this the downloaded chrome-headless-shell cannot start, so
+              # html_render fails with a list of missing libraries.
+              NIX_LD_LIBRARY_PATH = lib.makeLibraryPath config.programs.nix-ld.libraries;
+            };
 
           serviceConfig = {
             User = config.nc.user.name;

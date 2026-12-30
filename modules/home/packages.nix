@@ -44,7 +44,13 @@ let
     rsync
     rclone
     curl
+    wget
     cacert
+    tmux
+    sqlite
+    ffmpeg
+    imagemagick
+    bun
 
     helix
 
@@ -124,7 +130,7 @@ let
 
   darwinPackages = [
     pkgs.clang
-    # VNC viewer for the manara kiosk, with clipboard sync.
+    # VNC viewer for manara's agent screens (main :5999, spaces 5911-5950), with clipboard sync.
     pkgs.tigervnc
   ];
 in

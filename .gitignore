@@ -63,6 +63,7 @@
 !dotfiles/home/.gitconfig
 !dotfiles/home/.gitignore_global
 !packages/agent-screen/Xresources
+!packages/agent-screen/agent-shell.sh
 !packages/agent-screen/desktop_mcp.py
 !packages/agent-screen/openbox-menu.xml
 !packages/agent-screen/openbox-rc.xml

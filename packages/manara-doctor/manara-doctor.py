@@ -1014,10 +1014,12 @@ def check_firewall_tailscale() -> tuple[bool, str]:
 
 def check_manifest_agents() -> tuple[bool, str]:
     base = HOME / ".agents" / "AGENTS.md"
-    targets = [
-        HOME / ".config" / "opencode" / "AGENTS.md",
+    exact_targets = [
         HOME / ".gemini" / "AGENTS.md",
         HOME / ".grok" / "AGENTS.md",
+    ]
+    prefix_targets = [
+        HOME / ".config" / "opencode" / "AGENTS.md",
     ]
     problems = []
     try:
@@ -1030,7 +1032,7 @@ def check_manifest_agents() -> tuple[bool, str]:
     except OSError as exc:
         return False, f"cannot read {base}: {exc}"
 
-    for target in targets:
+    for target in exact_targets:
         try:
             target_bytes = target.read_bytes()
         except FileNotFoundError:
@@ -1041,6 +1043,18 @@ def check_manifest_agents() -> tuple[bool, str]:
             continue
         if target_bytes != base_bytes:
             problems.append(f"{target} differs from {base}")
+
+    for target in prefix_targets:
+        try:
+            target_bytes = target.read_bytes()
+        except FileNotFoundError:
+            problems.append(f"missing {target}")
+            continue
+        except OSError as exc:
+            problems.append(f"cannot read {target}: {exc}")
+            continue
+        if not target_bytes.startswith(base_bytes):
+            problems.append(f"{target} does not start with {base}")
 
     if problems:
         return False, "; ".join(problems)
