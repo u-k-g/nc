@@ -262,7 +262,7 @@ in
           codemode_agents = true;
         };
 
-        plugins = singleton "github:u-k-g/opencode-antigravity-acp#5ea40fc892cf2fa0dea9b8805a9501a6b637567b";
+        plugins = singleton "github:u-k-g/opencode-antigravity-acp#56cb3f9e9e00551ef015759c587edcbd155963cb";
 
         mcp.servers =
           optionalAttrs (!agentScreenEnabled) {
