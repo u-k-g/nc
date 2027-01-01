@@ -84,6 +84,14 @@ in
     optimise.automatic = true;
   };
 
+  # Keep FSEvents/Finder from indexing the Nix store (avoids a busy fseventsd core).
+  system.activationScripts = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
+    nix-fsevents-ignore.text = ''
+      mkdir -p /nix/.fseventsd
+      touch /nix/.fseventsd/ignore
+    '';
+  };
+
   home.users.${config.nc.user.name}.xdg.config.files."nushell/config.nu".text =
     lib.modules.mkAfter "source ${nixRunShortcuts}\n";
 }
