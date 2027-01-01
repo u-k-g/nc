@@ -29,4 +29,4 @@ If the user questions or disagrees with an open PR, mark it WIP before investiga
 
 ## Asking the user
 
-Ask only when genuinely blocked. Stop watching first, use the question tool, and include the PR link, blocker, and a recommended option.
+Ask only when genuinely blocked. Stop watching first, use the `decisions` skill, and include the PR link, blocker, and a recommended option.

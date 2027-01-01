@@ -18,14 +18,22 @@
         ;
 
       skills = [
+        "api-design"
+        "autoresearch"
         "babysit-pr"
+        "catch-up"
+        "decisions"
         "file-issue"
         "file-pr"
+        "first-principles"
         "full-stop"
         "handoff"
         "jj"
         "modernize"
         "nix"
+        "pr-brief"
+        "simplify"
+        "swarm"
         "whitelist-git-ignore"
       ];
 
