@@ -19,6 +19,7 @@
 
       skills = [
         "babysit-pr"
+        "file-issue"
         "file-pr"
         "full-stop"
         "handoff"
@@ -36,11 +37,6 @@
         ++ optionals (lib.pathExists hostAgentsPath) [ (fileContents hostAgentsPath) ]
       );
 
-      opencodeAgentsRules = concatStringsSep "\n\n" [
-        agentsRules
-        (fileContents ../dotfiles/agents/agents.opencode.md)
-      ];
-
       localSkill =
         name:
         pkgs.runCommand "agent-skill-${name}" { }
@@ -55,7 +51,7 @@
         {
           ".agents/AGENTS.md".text = agentsRules;
 
-          ".config/opencode/AGENTS.md".text = opencodeAgentsRules;
+          ".config/opencode/AGENTS.md".text = agentsRules;
           # Antigravity reads ~/.agents/skills on its own but takes global rules only from ~/.gemini.
           ".gemini/AGENTS.md".source = config.files.".agents/AGENTS.md".target;
           ".grok/AGENTS.md".source = config.files.".agents/AGENTS.md".target;

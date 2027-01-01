@@ -35,8 +35,8 @@
 !dotfiles/agents/agents.darwinbook.md
 !dotfiles/agents/agents.global.md
 !dotfiles/agents/agents.manara.md
-!dotfiles/agents/agents.opencode.md
 !dotfiles/agents/skills/babysit-pr/SKILL.md
+!dotfiles/agents/skills/file-issue/SKILL.md
 !dotfiles/agents/skills/file-pr/SKILL.md
 !dotfiles/agents/skills/full-stop/SKILL.md
 !dotfiles/agents/skills/handoff/SKILL.md
