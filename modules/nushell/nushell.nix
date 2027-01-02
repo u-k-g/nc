@@ -297,10 +297,17 @@ let
         }
         | to json -r
       )
-      let run = (
+      let first_run = (
         ^opencode api post /api/experimental/generate/text --data $payload
         | complete
       )
+      # Retry once on 404: OpenCode's server can return 404 during cold-start before provider/model hydration finishes.
+      let run = if $first_run.exit_code != 0 and ($first_run.stderr | str contains "404") {
+        sleep 1sec
+        ^opencode api post /api/experimental/generate/text --data $payload | complete
+      } else {
+        $first_run
+      }
 
       if $run.exit_code != 0 {
         error make {
