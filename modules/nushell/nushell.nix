@@ -371,6 +371,15 @@ let
     wrtcmtmsgConfig
   ];
 
+  zshEnv = ''
+    export HOME='${home}'
+    export USER='${user.name}'
+    export PATH='${lib.concatStringsSep ":" sessionPath}':"$PATH"
+    ${lib.concatStringsSep "\n" (
+      lib.mapAttrsToList (name: value: "export ${name}='${value}'") sessionVariables
+    )}
+  '';
+
   pkillBin =
     if pkgs.stdenv.hostPlatform.isDarwin then "/usr/bin/pkill" else "${pkgs.procps}/bin/pkill";
 
@@ -478,15 +487,14 @@ in
       '';
 
       xdg.config.files = {
+        "zsh/.zshenv" = {
+          type = "copy";
+          text = zshEnv;
+        };
         "zsh/.zshrc" = {
           type = "copy";
           text = ''
-            export HOME='${home}'
-            export USER='${user.name}'
-            export PATH='${lib.concatStringsSep ":" sessionPath}':"$PATH"
-            ${lib.concatStringsSep "\n" (
-              lib.mapAttrsToList (name: value: "export ${name}='${value}'") sessionVariables
-            )}
+            ${zshEnv}
 
             if [ -z "$INTELLIJ_ENVIRONMENT_READER" ]; then
               export SHELL='${getExe pkgs.nushell}'
@@ -508,6 +516,14 @@ in
       };
 
       files = {
+        ".zshenv" = {
+          type = "copy";
+          text = ''
+            export XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-${home}/.config}"
+            export ZDOTDIR="''${ZDOTDIR:-$XDG_CONFIG_HOME/zsh}"
+            [ -f "$ZDOTDIR/.zshenv" ] && source "$ZDOTDIR/.zshenv"
+          '';
+        };
         ".zshrc" = {
           type = "copy";
           text = ''

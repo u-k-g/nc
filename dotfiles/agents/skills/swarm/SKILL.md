@@ -20,3 +20,4 @@ Spend cheap parallel compute for breadth across **disjoint** angles, then one st
 - **Respect Code Mode limits:** At most 16 concurrent `agent()` calls (100 total) and 32 concurrent `llm()` calls (500 total) per script; use `Promise.allSettled` so one failure never drops the batch.
 - **Never pre-filter for the strong pass:** Pass the complete worker outputs so the synthesis catches contradictions.
 - **Never report unverified fast-worker claims:** Even for a 1-worker lookup or scorecard, never echo a fast worker's numbers, quotes, or comparisons straight to the user without gating them through the strong pass or verifying the raw source files yourself.
+- **No progress spam:** Never post per-worker or per-batch status messages (`19/50 complete...`) while workers run; wait for the batch and deliver one synthesized answer.

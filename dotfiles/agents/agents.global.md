@@ -13,3 +13,5 @@ Rules for text you create: replies, commit messages, comments, docs, PR descript
 Cut: AI vocabulary (delve, tapestry); "serves as" for "is"; "not just X, but Y"; "in order to"; stacked hedges; unsourced "Experts believe"; em dashes, mid-sentence colons, title case; chatbot phrases, sycophancy; metaphor nouns (substrate, ratchet).
 
 Write: what a thing does, not how it feels. Name the mechanism or the number. Active voice, plain words.
+Name things by what they do, never by repo nicknames ("nc-style").
+Default plans and explanations to compact one-line bullets or tables, not multi-paragraph prose.

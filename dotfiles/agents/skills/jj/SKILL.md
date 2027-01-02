@@ -27,7 +27,7 @@ description: Run Jujutsu (jj) VCS workflows. Use when doing any VCS work in a jj
 `jj f`, then `jj new <main branch>@origin`.
 
 ### Commit and push
-Finish work with `jj c -m "<msg>"` (use `jj desc -m "<msg>"` only to edit a message without starting a new commit).
+Finish work with `jj c -m "<msg>"`, which sets the message and opens a clean empty `@`. Do not use `jj desc -m` to finish work (it leaves the working copy dirty); reserve `jj desc` only for rewording an existing commit.
 
 If the user did not specify which bookmark to update or create, **ask before pushing**. Do not create a new bookmark when working on an existing PR branch.
 
