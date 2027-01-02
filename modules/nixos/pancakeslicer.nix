@@ -147,9 +147,18 @@ in
     systemd.services.pancakeslicer-restart = {
       description = "Restart PancakeSlicer onto a newly installed release";
       serviceConfig.Type = "oneshot";
-      script = ''
-        rm -f ${restartMarker}
-        systemctl try-restart pancakeslicer.service
+      script = /* bash */ ''
+        # Activation touches the marker while switch-to-configuration may still
+        # be running daemon-reexec, so retry until the system bus accepts the
+        # restart and only remove the marker once it succeeds.
+        for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+          if systemctl try-restart pancakeslicer.service; then
+            rm -f ${restartMarker}
+            exit 0
+          fi
+          sleep 5
+        done
+        exit 1
       '';
     };
 
