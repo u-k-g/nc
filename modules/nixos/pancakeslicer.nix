@@ -243,9 +243,20 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        ExecStart = "${tailscale} serve --bg --https=${toString cfg.tailnetPort} http://127.0.0.1:${toString cfg.port}";
         ExecStop = "${tailscale} serve --https=${toString cfg.tailnetPort} off";
       };
+
+      script = /* bash */ ''
+        # tailscaled can still be in NoState right after boot; retry until
+        # tailscale serve succeeds.
+        for _ in $(seq 1 24); do
+          if ${tailscale} serve --bg --https=${toString cfg.tailnetPort} http://127.0.0.1:${toString cfg.port}; then
+            exit 0
+          fi
+          sleep 5
+        done
+        exit 1
+      '';
     };
   };
 }
