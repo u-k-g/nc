@@ -1329,16 +1329,31 @@ def check_limits_resources() -> tuple[str, str]:
     rc, out, err = run(["powerprofilesctl", "get"], timeout=5.0)
     if rc == 0:
         profile = first_line(out) or None
-    governor_path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+    cpufreq = Path("/sys/devices/system/cpu/cpu0/cpufreq")
+    governor_path = cpufreq / "scaling_governor"
     governor = None
     try:
         governor = read_text(governor_path).strip() or None
     except OSError:
         governor = None
+    scaling_driver = None
+    try:
+        scaling_driver = read_text(cpufreq / "scaling_driver").strip() or None
+    except OSError:
+        scaling_driver = None
+    epp = None
+    try:
+        epp = read_text(cpufreq / "energy_performance_preference").strip() or None
+    except OSError:
+        epp = None
     if profile:
         details.append(f"power profile {profile}")
     if governor:
         details.append(f"governor {governor}")
+    if scaling_driver:
+        details.append(f"driver {scaling_driver}")
+    if epp:
+        details.append(f"energy_performance_preference {epp}")
 
     if on_ac:
         if profile is None:
@@ -1349,7 +1364,10 @@ def check_limits_resources() -> tuple[str, str]:
         elif profile != "performance":
             problems.append(f"power profile {profile} on AC (expected performance)")
             status = worse_status(status, STATUS_WARN)
-        if governor is not None and governor != "performance":
+        cpu_performance = governor == "performance" or (
+            scaling_driver == "intel_pstate" and epp == "performance"
+        )
+        if governor is not None and not cpu_performance:
             problems.append(f"CPU governor {governor} on AC (expected performance)")
             status = worse_status(status, STATUS_WARN)
 

@@ -117,6 +117,6 @@ def main [
       set-system-profile $system
     }
 
-    ^sudo $"($system)/bin/switch-to-configuration" $action
+    ^sudo systemd-run --collect --pipe --wait $"($system)/bin/switch-to-configuration" $action
   }
 }
