@@ -17,7 +17,9 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 USER = "ukg"
@@ -48,6 +50,17 @@ T3_PATH_TOOLS = [
 ]
 
 MIN_FREE_BYTES = 5 * 1024**3
+
+STATUS_OK = "OK"
+STATUS_WARN = "WARN"
+STATUS_FAIL = "FAIL"
+STATUS_RANK = {STATUS_OK: 0, STATUS_WARN: 1, STATUS_FAIL: 2}
+
+KNOWN_DEV_PORTS = {3773, 5999, 6868, 8384, 22000}
+DEV_PROCESS_RE = re.compile(
+    r"^(?:node|nodejs|next-server|next|vite|bun|deno|python[0-9.]*|uvicorn|gunicorn|flask|streamlit)(?:\s|$)",
+    re.IGNORECASE,
+)
 
 
 def run(args: list[str], *, env: dict[str, str] | None = None, timeout: float = 10.0):
@@ -1061,6 +1074,555 @@ def check_manifest_agents() -> tuple[bool, str]:
     return True, "all AGENTS.md manifests present and matching"
 
 
+def normalize_result(result: tuple[bool | str, str]) -> tuple[str, str]:
+    status, detail = result
+    if isinstance(status, bool):
+        return (STATUS_OK if status else STATUS_FAIL), str(detail)
+    text = str(status).strip().upper()
+    if text in STATUS_RANK:
+        return text, str(detail)
+    if text in ("PASS", "PASSED"):
+        return STATUS_OK, str(detail)
+    raise ValueError(f"unknown check status: {status!r}")
+
+
+def worse_status(current: str, candidate: str) -> str:
+    return candidate if STATUS_RANK[candidate] > STATUS_RANK[current] else current
+
+
+def check_kernel_health() -> tuple[str, str]:
+    marker = Path("/run/manara-kernel-error")
+    try:
+        text = read_text(marker)
+    except FileNotFoundError:
+        return STATUS_OK, f"{marker} absent"
+    except OSError as exc:
+        return STATUS_FAIL, f"cannot read {marker}: {exc}"
+    content = text.strip()
+    if content:
+        return STATUS_FAIL, f"{marker}: {summarize(content, 400)}"
+    return STATUS_OK, f"{marker} present but empty"
+
+
+def check_jobs_oom() -> tuple[str, str]:
+    status = STATUS_OK
+    issues = []
+    kernel_cmd = [
+        "journalctl",
+        "--since",
+        "30 days ago",
+        "--no-pager",
+        "-q",
+        "-o",
+        "cat",
+        "_TRANSPORT=kernel",
+    ]
+    rc, kernel_out, kernel_err = run(kernel_cmd, timeout=25.0)
+    if rc != 0:
+        issues.append(
+            f"kernel journal unavailable: {summarize(kernel_err or kernel_out or f'journalctl exit {rc}')}"
+        )
+        kernel_out = ""
+    oomd_cmd = [
+        "journalctl",
+        "--since",
+        "30 days ago",
+        "--no-pager",
+        "-q",
+        "-o",
+        "cat",
+        "-u",
+        "systemd-oomd",
+    ]
+    oomd_rc, oomd_out, oomd_err = run(oomd_cmd, timeout=25.0)
+    if oomd_rc != 0:
+        issues.append(
+            f"systemd-oomd journal unavailable: {summarize(oomd_err or oomd_out or f'journalctl exit {oomd_rc}')}"
+        )
+        oomd_out = ""
+
+    kernel_oom = len(re.findall(r"out of memory:\s*killed", kernel_out, re.IGNORECASE))
+    oomd_kills = sum(
+        1 for line in oomd_out.splitlines() if re.search(r"\bkilled\b", line, re.IGNORECASE)
+    )
+    total_kills = kernel_oom + oomd_kills
+    stalls = re.findall(
+        r"blocked(?: in I/O wait)? for more than (\d+) seconds",
+        kernel_out,
+        re.IGNORECASE,
+    )
+    if total_kills:
+        status = worse_status(status, STATUS_FAIL)
+        issues.append(
+            f"{total_kills} OOM kills in 30 days (kernel={kernel_oom}, systemd-oomd={oomd_kills})"
+        )
+    if stalls:
+        status = worse_status(status, STATUS_WARN)
+        longest = max(int(seconds) for seconds in stalls)
+        issues.append(f"{len(stalls)} blocked-task warnings, longest {longest}s")
+    if any("journal unavailable" in issue for issue in issues):
+        status = worse_status(status, STATUS_WARN)
+    if not issues:
+        return STATUS_OK, "no OOM kills or blocked tasks in 30 days"
+    return status, "; ".join(issues)
+
+
+def check_storage_usage() -> tuple[str, str]:
+    status = STATUS_OK
+    details = []
+    paths = [
+        Path("/"),
+        Path("/home"),
+        HOME / ".cache",
+        Path("/tmp"),
+        HOME / ".t3",
+    ]
+    for path in paths:
+        if not path.is_dir():
+            continue
+        try:
+            usage = shutil.disk_usage(path)
+        except OSError as exc:
+            status = worse_status(status, STATUS_WARN)
+            details.append(f"{path} usage unreadable: {exc}")
+            continue
+        if usage.total <= 0:
+            continue
+        used_pct = 100.0 * (usage.total - usage.free) / usage.total
+        free_gib = usage.free / (1024**3)
+        details.append(f"{path} {used_pct:.0f}% used, {free_gib:.1f} GiB free")
+        if used_pct >= 90:
+            status = worse_status(status, STATUS_FAIL)
+        elif used_pct >= 80:
+            status = worse_status(status, STATUS_WARN)
+
+    src = HOME / "src"
+    if src.is_dir():
+        deadline = time.monotonic() + 10.0
+        packs = []
+        scan_timed_out = False
+        for dirpath, dirs, _ in os.walk(src):
+            if time.monotonic() > deadline:
+                scan_timed_out = True
+                break
+            if ".git" in dirs:
+                pack_dir = Path(dirpath) / ".git" / "objects" / "pack"
+                for pack in pack_dir.glob("tmp_pack_*"):
+                    try:
+                        info = pack.stat()
+                    except OSError:
+                        continue
+                    packs.append((pack, info.st_size))
+                dirs.remove(".git")
+            dirs[:] = [
+                d
+                for d in dirs
+                if d != "node_modules"
+                and d != ".git"
+                and not os.path.islink(os.path.join(dirpath, d))
+            ]
+        if packs:
+            status = worse_status(status, STATUS_WARN)
+            total_mib = sum(size for _, size in packs) / (1024**2)
+            details.append(
+                f"{len(packs)} leftover tmp_pack_* under {src} ({total_mib:.1f} MiB)"
+            )
+        if scan_timed_out:
+            details.append("tmp_pack scan timed out")
+
+    return status, "; ".join(details) if details else "no storage paths checked"
+
+
+def meminfo_bytes(key: str) -> int | None:
+    try:
+        text = read_text(Path("/proc/meminfo"))
+    except OSError:
+        return None
+    match = re.search(rf"^{re.escape(key)}:\s*(\d+)\s*kB", text, re.MULTILINE)
+    if not match:
+        return None
+    return int(match.group(1)) * 1024
+
+
+def parse_dmi_table_memory(data: bytes) -> int:
+    total = 0
+    offset = 0
+    while offset + 4 <= len(data):
+        structure_type = data[offset]
+        length = data[offset + 1]
+        if structure_type == 127:
+            break
+        if length < 4 or offset + length > len(data):
+            break
+        if structure_type == 17 and length >= 0x0E:
+            size = int.from_bytes(data[offset + 0x0C : offset + 0x0E], "little")
+            if size == 0x7FFF and length >= 0x20:
+                extended = int.from_bytes(
+                    data[offset + 0x1C : offset + 0x20], "little"
+                ) & 0x7FFFFFFF
+                total += extended * 1024 * 1024
+            elif size and size != 0x7FFF:
+                if size & 0x8000:
+                    total += (size & 0x7FFF) * 1024
+                else:
+                    total += size * 1024 * 1024
+        end = offset + length
+        while end + 1 < len(data) and data[end : end + 2] != b"\x00\x00":
+            end += 1
+        offset = end + 2 if end + 1 < len(data) else len(data)
+    return total
+
+
+def read_dmi_memory_bytes() -> int:
+    try:
+        data = Path("/sys/firmware/dmi/tables/DMI").read_bytes()
+        total = parse_dmi_table_memory(data)
+        if total:
+            return total
+    except OSError:
+        pass
+    rc, out, _ = run(["dmidecode", "-t", "17"], timeout=10.0)
+    if rc == 0:
+        return sum(
+            int(size) * (2**30 if unit == "GB" else 2**20)
+            for size, unit in re.findall(r"^\s*Size: (\d+) (MB|GB)$", out, re.MULTILINE)
+        )
+    return 0
+
+
+def check_limits_resources() -> tuple[str, str]:
+    status = STATUS_OK
+    problems = []
+    details = []
+
+    swap_total = meminfo_bytes("SwapTotal")
+    if swap_total is None:
+        problems.append("SwapTotal unreadable")
+        status = worse_status(status, STATUS_WARN)
+    elif swap_total == 0:
+        problems.append("no active swap")
+        status = worse_status(status, STATUS_WARN)
+    else:
+        swap_free = meminfo_bytes("SwapFree")
+        if swap_free is not None:
+            details.append(
+                f"swap {swap_total / 2**30:.1f} GiB ({swap_free / 2**30:.1f} GiB free)"
+            )
+        else:
+            details.append(f"swap {swap_total / 2**30:.1f} GiB")
+
+    ac_states = []
+    for pattern in (
+        "/sys/class/power_supply/AC*/online",
+        "/sys/class/power_supply/ACAD/online",
+        "/sys/class/power_supply/ADP*/online",
+    ):
+        for item in glob.glob(pattern):
+            value = read_int_file(Path(item))
+            if value is not None:
+                ac_states.append(value)
+    on_ac = any(value == 1 for value in ac_states) if ac_states else True
+    if ac_states:
+        details.append("power source AC" if on_ac else "power source battery")
+
+    profile = None
+    rc, out, err = run(["powerprofilesctl", "get"], timeout=5.0)
+    if rc == 0:
+        profile = first_line(out) or None
+    governor_path = Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
+    governor = None
+    try:
+        governor = read_text(governor_path).strip() or None
+    except OSError:
+        governor = None
+    if profile:
+        details.append(f"power profile {profile}")
+    if governor:
+        details.append(f"governor {governor}")
+
+    if on_ac:
+        if profile is None:
+            problems.append(
+                f"power profile unavailable on AC: {summarize(err or out or 'powerprofilesctl failed')}"
+            )
+            status = worse_status(status, STATUS_WARN)
+        elif profile != "performance":
+            problems.append(f"power profile {profile} on AC (expected performance)")
+            status = worse_status(status, STATUS_WARN)
+        if governor is not None and governor != "performance":
+            problems.append(f"CPU governor {governor} on AC (expected performance)")
+            status = worse_status(status, STATUS_WARN)
+
+    mem_total = meminfo_bytes("MemTotal")
+    installed = read_dmi_memory_bytes()
+    if mem_total and installed:
+        details.append(
+            f"RAM {mem_total / 2**30:.1f} of {installed / 2**30:.1f} GiB usable"
+        )
+        if mem_total < installed * 0.75:
+            problems.append(
+                f"RAM {mem_total / 2**30:.1f} of {installed / 2**30:.1f} GiB usable (<75%)"
+            )
+            status = worse_status(status, STATUS_WARN)
+
+    if problems:
+        return status, "; ".join(problems + details)
+    return STATUS_OK, "; ".join(details)
+
+
+def parse_nu_ulimit_soft(text: str) -> int | None:
+    clean = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
+    stripped = clean.strip()
+    if not stripped:
+        return None
+    if "\n" not in stripped and len(stripped.split()) <= 2:
+        plain = parse_limit_value(stripped)
+        if plain is not None:
+            return plain
+    fallback = None
+    for line in clean.splitlines():
+        cells = [cell.strip() for cell in re.split(r"[│|]", line) if cell.strip()]
+        if len(cells) < 3:
+            continue
+        trailing = []
+        for cell in reversed(cells):
+            value = parse_limit_value(cell)
+            if value is None:
+                break
+            trailing.append(value)
+        if len(trailing) >= 2:
+            soft = trailing[-1]
+            lowered = line.lower()
+            if any(key in lowered for key in ("open file", "descriptor", "ulimit")):
+                return soft
+            if fallback is None:
+                fallback = soft
+    return fallback
+
+
+def check_limits_nushell_nofile() -> tuple[str, str]:
+    config = HOME / ".config" / "nushell" / "config.nu"
+    attempts = [["nu", "-c", "ulimit -n"]]
+    if config.exists():
+        attempts.append(["nu", "--config", str(config), "-c", "ulimit -n"])
+    last_error = ""
+    for cmd in attempts:
+        rc, out, err = run(cmd, timeout=10.0)
+        if rc == 0:
+            soft = parse_nu_ulimit_soft(out)
+            if soft is not None:
+                shown = "infinity" if soft == sys.maxsize else str(soft)
+                if soft == sys.maxsize or soft >= 65536:
+                    return STATUS_OK, f"nu soft RLIMIT_NOFILE={shown}"
+                return STATUS_FAIL, f"nu soft RLIMIT_NOFILE={shown} (<65536)"
+            last_error = f"cannot parse nu output: {summarize(out)}"
+        else:
+            last_error = (
+                f"{' '.join(cmd)} failed (exit {rc}): {summarize(err or out)}"
+            )
+    if shutil.which("nu") is None:
+        return STATUS_WARN, "nu not found on PATH"
+    return STATUS_WARN, f"cannot determine nu ulimit -n: {last_error}"
+
+
+def check_sandbox_kvm() -> tuple[str, str]:
+    path = Path("/dev/kvm")
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return STATUS_FAIL, "/dev/kvm missing"
+    except OSError as exc:
+        return STATUS_FAIL, f"cannot stat /dev/kvm: {exc}"
+    if not os.access(path, os.R_OK | os.W_OK):
+        return (
+            STATUS_FAIL,
+            f"/dev/kvm mode {info.st_mode & 0o777:o} uid={info.st_uid} gid={info.st_gid}; no read/write access",
+        )
+    return STATUS_OK, "/dev/kvm readable and writable"
+
+
+def browser_e2e_binary() -> Path | None:
+    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome"):
+        found = shutil.which(name)
+        if found:
+            return Path(found)
+    return find_chrome_binary()
+
+
+def check_screen_browser_e2e() -> tuple[str, str]:
+    status = STATUS_OK
+    problems = []
+    details = []
+
+    chrome = browser_e2e_binary()
+    if chrome is None:
+        status = worse_status(status, STATUS_FAIL)
+        problems.append("no Chromium binary found")
+    else:
+        url = "data:text/html,<script>document.title='ok-'+(1+1)</script>"
+        with tempfile.TemporaryDirectory(prefix="manara-doctor-chrome-") as profile:
+            cmd = [
+                str(chrome),
+                "--headless=new",
+                "--disable-gpu",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-background-networking",
+                f"--user-data-dir={profile}",
+                "--dump-dom",
+                url,
+            ]
+            rc, out, err = run(cmd, timeout=30.0)
+        if rc != 0:
+            status = worse_status(status, STATUS_FAIL)
+            problems.append(
+                f"{chrome.name} headless dump-dom failed (exit {rc}): {summarize(err or out)}"
+            )
+        elif "ok-2" not in out:
+            status = worse_status(status, STATUS_FAIL)
+            problems.append(
+                f"{chrome.name} headless dump-dom missing ok-2: {summarize(out)}"
+            )
+        else:
+            details.append(f"{chrome.name} headless ok-2")
+
+    addresses, error = listeners_on_port(9222)
+    if addresses is None:
+        status = worse_status(status, STATUS_WARN)
+        problems.append(f"cannot check port 9222: {error}")
+    elif addresses:
+        status = worse_status(status, STATUS_WARN)
+        problems.append(
+            f"CDP port 9222 listening on {', '.join(sorted(set(addresses)))}"
+        )
+    else:
+        details.append("port 9222 closed")
+
+    return status, "; ".join(problems + details)
+
+
+def check_jobs_orphans() -> tuple[str, str]:
+    rc, out, err = run(["ss", "-tlnpH"], timeout=10.0)
+    if rc != 0:
+        return STATUS_WARN, f"ss failed: {summarize(err or out or f'exit {rc}')}"
+    strays = []
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) < 4:
+            continue
+        local = fields[3]
+        _, sep, port_text = local.rpartition(":")
+        if not sep or not port_text.isdigit():
+            continue
+        port = int(port_text)
+        if port < 1024 or port in KNOWN_DEV_PORTS:
+            continue
+        for name, _ in re.findall(r'\("([^"]+)",pid=(\d+)', line):
+            base = name.strip().lower()
+            if DEV_PROCESS_RE.match(base):
+                strays.append(f"{name}:{port}")
+    if strays:
+        unique = sorted(set(strays))
+        return STATUS_WARN, "stray dev server listeners: " + ", ".join(unique)
+    return STATUS_OK, "no stray dev server listeners"
+
+
+def check_time_sync() -> tuple[str, str]:
+    rc, out, err = run(["chronyc", "tracking"], timeout=5.0)
+    if rc == 0 and out.strip():
+        leap_match = re.search(r"^Leap status\s*:\s*(.+)$", out, re.MULTILINE)
+        offset_match = re.search(
+            r"^System time\s*:\s*([+-]?[0-9.eE]+)\s+seconds", out, re.MULTILINE
+        )
+        if leap_match and offset_match:
+            leap = leap_match.group(1).strip()
+            try:
+                offset = abs(float(offset_match.group(1)))
+            except ValueError:
+                offset = None
+            if offset is not None:
+                if leap.lower() != "normal":
+                    return (
+                        STATUS_FAIL,
+                        f"chrony not synchronized (leap status {leap}, offset {offset:.3f}s)",
+                    )
+                if offset > 2.0:
+                    return STATUS_FAIL, f"chrony offset {offset:.3f}s (>2.0s)"
+                return STATUS_OK, f"chrony synchronized, offset {offset:.3f}s"
+
+    rc, out, err = run(["timedatectl", "show"], timeout=5.0)
+    if rc != 0:
+        return (
+            STATUS_WARN,
+            f"chronyc and timedatectl failed: {summarize(err or out)}",
+        )
+    props: dict[str, str] = {}
+    for line in out.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            props[key.strip()] = value.strip()
+    sync = props.get("NTPSynchronized", "").lower()
+    if sync not in ("yes", "no"):
+        return STATUS_WARN, f"cannot read NTPSynchronized: {summarize(out)}"
+    if sync == "no":
+        return STATUS_FAIL, "NTP not synchronized (timedatectl NTPSynchronized=no)"
+    offset_text = props.get("SystemClockOffset")
+    if offset_text:
+        match = re.match(r"([+-]?[0-9.]+)", offset_text)
+        if match:
+            offset = abs(float(match.group(1)))
+            if offset > 2.0:
+                return STATUS_FAIL, f"clock offset {offset:.3f}s (>2.0s)"
+            return STATUS_OK, f"NTP synchronized, offset {offset:.3f}s (timedatectl)"
+    return STATUS_OK, "NTP synchronized (timedatectl; offset not reported)"
+
+
+def check_tailscale_expiry() -> tuple[str, str]:
+    rc, out, err = run(["tailscale", "status", "--json", "--peers=false"], timeout=10.0)
+    if rc != 0:
+        return (
+            STATUS_FAIL,
+            f"tailscale status failed (exit {rc}): {summarize(err or out)}",
+        )
+    try:
+        status = json.loads(out)
+    except json.JSONDecodeError as exc:
+        return STATUS_FAIL, f"tailscale status returned invalid JSON: {exc}"
+    if not isinstance(status, dict):
+        return STATUS_FAIL, "tailscale status JSON is not an object"
+    me = status.get("Self")
+    if not isinstance(me, dict):
+        return STATUS_WARN, "tailscale status has no Self section"
+    if me.get("KeyExpiryDisabled"):
+        return STATUS_OK, "Tailscale node key expiry disabled"
+    expiry = me.get("KeyExpiry")
+    if not expiry or not isinstance(expiry, str):
+        return STATUS_OK, "Tailscale node key has no expiry"
+    try:
+        expiry_dt = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+        if expiry_dt.tzinfo is None:
+            expiry_dt = expiry_dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return STATUS_WARN, f"cannot parse Tailscale KeyExpiry: {expiry}"
+    now = datetime.now(timezone.utc)
+    left = expiry_dt - now
+    total_days = left.total_seconds() / 86400
+    if left.total_seconds() <= 0:
+        return (
+            STATUS_FAIL,
+            f"Tailscale node key expired {expiry_dt.date().isoformat()} ({abs(total_days):.1f} days ago)",
+        )
+    if left <= timedelta(days=14):
+        return (
+            STATUS_WARN,
+            f"Tailscale node key expires {expiry_dt.date().isoformat()} in {total_days:.1f} days",
+        )
+    return (
+        STATUS_OK,
+        f"Tailscale node key expires {expiry_dt.date().isoformat()} in {total_days:.0f} days",
+    )
+
+
 CHECKS = [
     ("shell.t3-path", check_shell_t3_path),
     ("shell.tools", check_shell_tools),
@@ -1076,6 +1638,16 @@ CHECKS = [
     ("storage.mounts", check_storage_mounts),
     ("firewall.tailscale", check_firewall_tailscale),
     ("manifest.agents", check_manifest_agents),
+    ("kernel.health", check_kernel_health),
+    ("jobs.oom", check_jobs_oom),
+    ("storage.usage", check_storage_usage),
+    ("limits.resources", check_limits_resources),
+    ("limits.nushell-nofile", check_limits_nushell_nofile),
+    ("sandbox.kvm", check_sandbox_kvm),
+    ("screen.browser-e2e", check_screen_browser_e2e),
+    ("jobs.orphans", check_jobs_orphans),
+    ("time.sync", check_time_sync),
+    ("tailscale.expiry", check_tailscale_expiry),
 ]
 
 
@@ -1087,30 +1659,30 @@ def main(argv: list[str] | None = None) -> int:
     results = []
     for name, check in CHECKS:
         try:
-            ok, detail = check()
+            status, detail = normalize_result(check())
         except Exception as exc:  # keep one broken probe from hiding the rest
-            ok = False
+            status = STATUS_FAIL
             detail = f"error: {type(exc).__name__}: {exc}"
-        ok = bool(ok)
         detail = summarize(str(detail), 500)
         results.append(
             {
                 "name": name,
-                "status": "PASS" if ok else "FAIL",
-                "ok": ok,
+                "status": status,
+                "ok": status != STATUS_FAIL,
                 "detail": detail,
             }
         )
 
-    failed = [result for result in results if not result["ok"]]
-    passed = len(results) - len(failed)
+    failed = [result for result in results if result["status"] == STATUS_FAIL]
+    warned = [result for result in results if result["status"] == STATUS_WARN]
+    passed = len(results) - len(failed) - len(warned)
 
     if args.json:
         print(
             json.dumps(
                 {
                     "ok": not failed,
-                    "summary": {"pass": passed, "fail": len(failed)},
+                    "summary": {"ok": passed, "warn": len(warned), "fail": len(failed)},
                     "checks": results,
                 },
                 indent=2,
@@ -1124,7 +1696,7 @@ def main(argv: list[str] | None = None) -> int:
             print(
                 f"{result['name']:<{name_width}}  {result['status']:<{status_width}}  {result['detail']}"
             )
-        print(f"\n{passed} passed, {len(failed)} failed")
+        print(f"\n{passed} ok, {len(warned)} warn, {len(failed)} fail")
 
     return 1 if failed else 0
 

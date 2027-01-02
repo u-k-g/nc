@@ -16,6 +16,7 @@
   ];
   boot.initrd.kernelModules = lib.lists.singleton "i915";
   boot.kernelModules = [
+    "iTCO_wdt"
     "ideapad_laptop"
     "kvm-intel"
   ];

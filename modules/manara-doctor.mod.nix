@@ -14,12 +14,16 @@
           {
             bashInteractive,
             bubblewrap,
+            chromium,
+            chrony,
             coreutils,
             iproute2,
             iptables,
             lib,
             makeWrapper,
             nftables,
+            nushell,
+            power-profiles-daemon,
             python3,
             stdenvNoCC,
             systemd,
@@ -45,10 +49,14 @@
                 --prefix PATH : "${makeBinPath [
                   bashInteractive
                   bubblewrap
+                  chromium
+                  chrony
                   coreutils
                   iproute2
                   iptables
                   nftables
+                  nushell
+                  power-profiles-daemon
                   python3
                   systemd
                   tailscale

@@ -140,4 +140,3 @@ $env.config.color_config.string = {||
   }
 }
 
-ulimit -n 4096

@@ -11,16 +11,21 @@ let
   inherit (lib.meta) getExe getExe';
   inherit (lib.modules) mkForce;
 
+  curl = getExe pkgs.curl;
   install = getExe' pkgs.coreutils "install";
   grep = getExe' pkgs.gnugrep "grep";
+  ip = getExe' pkgs.iproute2 "ip";
+  mkdir = getExe' pkgs.coreutils "mkdir";
   mktemp = getExe' pkgs.coreutils "mktemp";
   nmcli = getExe' pkgs.networkmanager "nmcli";
+  ping = getExe' pkgs.iputils "ping";
   powerProfilesCtl = getExe' pkgs.power-profiles-daemon "powerprofilesctl";
   systemctl = getExe' pkgs.systemd "systemctl";
   tailscale = getExe pkgs.tailscale;
   remove = getExe' pkgs.coreutils "rm";
   systemdId128 = getExe' pkgs.systemd "systemd-id128";
   test = getExe' pkgs.coreutils "test";
+  uname = getExe' pkgs.coreutils "uname";
 in
 {
   imports = singleton ./hardware.nix;
@@ -110,6 +115,11 @@ in
 
   persist = {
     enable = true;
+    mountOptions = [
+      "noatime"
+      "compression=none"
+      "background_compression=zstd:3"
+    ];
     mountpoints = [
       "/nix"
       "/home"
@@ -172,6 +182,9 @@ in
     d /var/tmp 1777 root root 21d
   '';
 
+  # NixOS's getaddrinfo module owns gai.conf by default; force IPv4 preference.
+  environment.etc."gai.conf".text = mkForce "precedence ::ffff:0:0/96 100\n";
+
   # Daemon builds and agent subprocesses do not inherit interactive shell settings.
   # Keep this scoped to developer services; ordinary services retain their environment.
   systemd.services.nix-daemon.environment = {
@@ -196,6 +209,18 @@ in
 
   services.fwupd.enable = true;
   services.thermald.enable = true;
+
+  services.chrony = {
+    enable = true;
+    enableNTS = true;
+    servers = [ ];
+    extraConfig = ''
+      server time.cloudflare.com iburst nts ipv4
+      server time.cloudflare.com iburst nts ipv6
+    '';
+  };
+
+  services.timesyncd.enable = mkForce false;
 
   networking.networkmanager.wifi.powersave = false;
 
@@ -351,7 +376,7 @@ in
           print $"AC=($ac) battery=($capacity)% status=($status)"
 
           let profile = match $ac {
-            "1" => "balanced"
+            "1" => "performance"
             "0" => "power-saver"
             _ => { error make { msg: "Unknown AC state; skipping power policy" } }
           }
@@ -399,45 +424,89 @@ in
       ExecStart =
         getExe
         <| pkgs.writers.writeNuBin "manara-net-watchdog" /* nu */ ''
-          let counter_file = "/run/manara-net-watchdog-fails"
-          let status = (^${tailscale} status --json --peers=false | complete)
-
-          let online = if $status.exit_code == 0 {
-            let parsed = (try { $status.stdout | from json } catch { {} })
-            ($parsed.BackendState? == "Running") and ($parsed.Self?.Online? == true)
-          } else {
-            false
+          def read-counter [path: string]: nothing -> int {
+            if not ($path | path exists) {
+              return 0
+            }
+            try { open --raw $path | str trim | into int } catch { 0 }
           }
 
-          if $online {
+          def default-gateway []: nothing -> string {
+            let route = (^${ip} -4 route show default | complete)
+            if $route.exit_code != 0 {
+              return ""
+            }
+            let parsed = ($route.stdout | lines | parse --regex 'default via (?<gateway>\S+)')
+            if ($parsed | is-empty) {
+              ""
+            } else {
+              $parsed | first | get gateway
+            }
+          }
+
+          def internet-reachable []: nothing -> bool {
+            let gateway = (default-gateway)
+            if $gateway == "" {
+              print "No default IPv4 gateway"
+              return false
+            }
+            let gateway_ping = (^${ping} -4 -c 1 -W 2 $gateway | complete)
+            if $gateway_ping.exit_code != 0 {
+              print $"Default IPv4 gateway ($gateway) is unreachable"
+              return false
+            }
+            let public_ping = (^${ping} -4 -c 1 -W 2 1.1.1.1 | complete)
+            if $public_ping.exit_code != 0 {
+              print "1.1.1.1 is unreachable"
+              return false
+            }
+            let http = (^${curl} --ipv4 --fail --silent --show-error --max-time 5 --output /dev/null https://pkgs.tailscale.com/ | complete)
+            if $http.exit_code != 0 {
+              print $"HTTPS probe failed: ($http.stderr | str trim)"
+              return false
+            }
+            true
+          }
+
+          def tailscale-healthy []: nothing -> bool {
+            let status = (^${tailscale} status --json --peers=false | complete)
+            if $status.exit_code != 0 {
+              return false
+            }
+            let parsed = (try { $status.stdout | from json } catch { {} })
+            ($parsed.BackendState? == "Running") and ($parsed.Self?.Online? == true)
+          }
+
+          let counter_file = "/run/manara-net-watchdog-fails"
+          let internet_ok = (internet-reachable)
+          let tailscale_ok = (tailscale-healthy)
+
+          if $internet_ok and $tailscale_ok {
             if ($counter_file | path exists) {
               rm --force $counter_file
             }
             return
           }
 
-          let fails = if ($counter_file | path exists) {
-            (try { open --raw $counter_file | str trim | into int } catch { 0 }) + 1
-          } else {
-            1
-          }
+          let fails = (read-counter $counter_file) + 1
           $"($fails)\n" | save --force $counter_file
 
           if $fails < 2 {
-            print $"Tailscale offline (attempt ($fails)/2); waiting before recovery"
+            print $"Connectivity unhealthy: internet=($internet_ok) tailscale=($tailscale_ok), attempt ($fails)/2; waiting before recovery"
             return
           }
 
-          let nm_state = (^${nmcli} -t -f STATE general | complete)
-          if $nm_state.exit_code != 0 or ($nm_state.stdout | str trim) != "connected" {
-            print "NetworkManager not connected; nudging Wi-Fi"
+          if not $internet_ok {
+            print "Internet probe failed; resetting NetworkManager and restarting tailscaled.service"
             ^${nmcli} networking on | complete | ignore
             ^${nmcli} device wifi rescan | complete | ignore
             ^${systemctl} try-restart NetworkManager.service | complete | ignore
+            ^${systemctl} try-restart tailscaled.service | complete | ignore
+          } else {
+            print "Internet is up but Tailscale is unhealthy; restarting tailscaled.service"
+            ^${systemctl} try-restart tailscaled.service | complete | ignore
           }
 
-          print "Tailscale offline; restarting tailscaled.service"
-          ^${systemctl} try-restart tailscaled.service | complete | ignore
           rm --force $counter_file
         '';
     };
@@ -453,6 +522,77 @@ in
     };
   };
 
+  systemd.services.manara-kernel-check = {
+    description = "Record kernel oops/panic and missing PCI network drivers";
+    after = [
+      "systemd-pstore.service"
+      "systemd-udev-settle.service"
+    ];
+    wantedBy = singleton "multi-user.target";
+
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart =
+        getExe
+        <| pkgs.writers.writeNuBin "manara-kernel-check" /* nu */ ''
+          def pstore-issues [release: string]: nothing -> list<string> {
+            let root = "/var/lib/systemd/pstore"
+            if not ($root | path exists) {
+              return []
+            }
+            let found = (^${grep} --recursive --files-with-matches --ignore-case --extended-regexp -- "oops|panic" $root | complete)
+            if $found.exit_code > 1 {
+              return []
+            }
+            $found.stdout
+            | lines
+            | where { |file| (^${grep} --quiet --fixed-strings -- $release $file | complete).exit_code == 0 }
+            | each { |file| $"pstore oops/panic for ($release): ($file)" }
+          }
+
+          def missing-pci-drivers []: nothing -> list<string> {
+            let root = "/sys/bus/pci/devices"
+            if not ($root | path exists) {
+              return []
+            }
+            ls $root
+            | get name
+            | where { |device|
+                let class_file = ($device | path join "class")
+                if not ($class_file | path exists) {
+                  false
+                } else {
+                  let pci_class = (open --raw $class_file | str trim)
+                  ($pci_class | str starts-with "0x02") and not (($device | path join "driver") | path exists)
+                }
+              }
+            | each { |device| $"PCI network device ($device | path basename) has no driver" }
+          }
+
+          let release = (^${uname} --kernel-release | str trim)
+          let issues = ((pstore-issues $release) | append (missing-pci-drivers))
+
+          let error_file = "/run/manara-kernel-error"
+          let motd_dir = "/run/motd.d"
+          let motd_file = ($motd_dir | path join "90-manara-kernel")
+
+          if ($issues | is-empty) {
+            if ($error_file | path exists) {
+              rm --force $error_file
+            }
+            if ($motd_file | path exists) {
+              rm --force $motd_file
+            }
+          } else {
+            ^${mkdir} --parents $motd_dir
+            let details = ($issues | str join "\n")
+            $"($details)\n" | save --force $error_file
+            $"Kernel check failed:\n($details)\n" | save --force $motd_file
+          }
+        '';
+    };
+  };
+
   users.users.${config.nc.user.name} = {
     isNormalUser = true;
     linger = true;
@@ -461,6 +601,7 @@ in
 
     extraGroups = [
       "input"
+      "kvm"
       "networkmanager"
       "render"
       "video"
