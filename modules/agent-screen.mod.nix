@@ -382,6 +382,8 @@ print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in rang
           serviceConfig = {
             Type = "oneshot";
             ExecStart = "${getExe pkgs.tailscale} serve --bg --tcp 5999 tcp://localhost:5999";
+            Restart = "on-failure";
+            RestartSec = 5;
           };
         };
       };

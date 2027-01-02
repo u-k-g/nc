@@ -117,8 +117,6 @@ in
     enable = true;
     mountOptions = [
       "noatime"
-      "compression=none"
-      "background_compression=zstd:3"
     ];
     mountpoints = [
       "/nix"
@@ -181,6 +179,14 @@ in
     d /tmp 1777 root root 21d
     d /var/tmp 1777 root root 21d
   '';
+
+  # Linux 7.2 rejects compression= and background_compression= at mount time.
+  # systemd-tmpfiles-setup runs after local-fs.target, so the mounted
+  # filesystem's sysfs options exist before the globs are expanded.
+  systemd.tmpfiles.rules = [
+    "w /sys/fs/bcachefs/*/options/compression - - - - none"
+    "w /sys/fs/bcachefs/*/options/background_compression - - - - zstd:3"
+  ];
 
   # NixOS's getaddrinfo module owns gai.conf by default; force IPv4 preference.
   environment.etc."gai.conf".text = mkForce "precedence ::ffff:0:0/96 100\n";
@@ -358,7 +364,6 @@ in
     description = "Manage AC/battery power and shut down at 20% on battery";
     after = singleton "power-profiles-daemon.service";
     requires = singleton "power-profiles-daemon.service";
-    wantedBy = singleton "multi-user.target";
 
     serviceConfig = {
       Type = "oneshot";
